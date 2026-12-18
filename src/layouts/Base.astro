@@ -1,13 +1,14 @@
 ---
-import { CONFIG } from '../config.js';
+import { ADDRESS, CONFIG, ORIGIN } from '../config.js';
 import { DEFAULT_LANG, LANGS, T, pageUrl, withBase } from '../i18n.js';
 
 const { lang, tool, title, description } = Astro.props;
 const t = T[lang];
 const absolute = (l) => new URL(pageUrl(l, tool), Astro.site).href;
+const home = typeof CONFIG.home === 'string' ? CONFIG.home : CONFIG.home?.[lang];
 const back = tool
-  ? { href: pageUrl(lang), text: 'Tech Tools' }
-  : CONFIG.home && { href: CONFIG.home[lang], text: CONFIG.author };
+  ? { href: pageUrl(lang), text: CONFIG.name }
+  : home && { href: home, text: CONFIG.author };
 
 // connect-src 'none' impede que scripts da página façam requisições de rede.
 const csp = [
@@ -62,10 +63,11 @@ const csp = [
     </header>
     <main>
       <slot />
-      <p class="privacy">{t.privacy} <a href={CONFIG.repo}>{t.verify}</a>.</p>
+      <p class="privacy">{t.privacy} <a href={ADDRESS.repo}>{t.verify}</a>.</p>
     </main>
     <footer>
-      © {new Date().getFullYear()} {CONFIG.author} · {t.license} · <a href={CONFIG.repo}>{t.sourceCode}</a>
+      © {new Date().getFullYear()} {CONFIG.author} · {t.license} · <a href={ADDRESS.repo}>{t.sourceCode}</a>
+      {ADDRESS.isFork && <p class="origin">{t.basedOn} <a href={ORIGIN.repo}>{ORIGIN.name}</a>, {t.by} {ORIGIN.author}</p>}
     </footer>
   </body>
 </html>
@@ -120,4 +122,5 @@ const csp = [
     color: var(--muted);
     text-align: center;
   }
+  .origin { margin: 0.25rem 0 0; }
 </style>

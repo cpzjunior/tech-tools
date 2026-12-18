@@ -12,6 +12,7 @@ Sem rastreamento e sem envio de dados. Código aberto e fácil de adicionar ao s
 | Ferramenta | Descrição |
 |---|---|
 | [Codificador e decodificador Base64](https://cpzjunior.github.io/tech-tools/pt-br/base64/) | Codifica e decodifica textos e arquivos de até 10 MB, nas variantes padrão e para URL. |
+| [Gerador de dados de teste](https://cpzjunior.github.io/tech-tools/pt-br/test-data/) | Gera pessoas e empresas brasileiras fictícias com CPF e CNPJ, inclusive no formato alfanumérico, e confere os dígitos. |
 | [Conversor de datas e timestamps](https://cpzjunior.github.io/tech-tools/pt-br/dates/) | Converte timestamps Unix e datas em qualquer fuso, calcula diferenças e soma dias, dias úteis, meses ou anos. |
 | [Gerador de GUID](https://cpzjunior.github.io/tech-tools/pt-br/guid/) | GUIDs v4 (aleatórios) e v7 (ordenáveis por tempo), até 1.000 por vez, em diferentes formatos. |
 | [Formatador de JSON e YAML](https://cpzjunior.github.io/tech-tools/pt-br/json-yaml/) | Formata, valida e converte JSON e YAML, preservando números grandes e, no YAML, os comentários. |
@@ -19,7 +20,6 @@ Sem rastreamento e sem envio de dados. Código aberto e fácil de adicionar ao s
 | [Gerador e leitor de QR Code](https://cpzjunior.github.io/tech-tools/pt-br/qr-code/) | Cria QR Codes de links, Wi-Fi e contatos, em PNG ou SVG, e lê QR Codes em imagens. |
 | [Testador de regex](https://cpzjunior.github.io/tech-tools/pt-br/regex/) | Destaca resultados e grupos, testa substituições, explica a expressão e interrompe as que travam. |
 | [Formatador de SQL](https://cpzjunior.github.io/tech-tools/pt-br/sql/) | Formata consultas de SQL Server, PostgreSQL, MySQL, SQLite e Oracle. |
-| [Gerador de dados de teste](https://cpzjunior.github.io/tech-tools/pt-br/test-data/) | Gera pessoas e empresas brasileiras fictícias com CPF e CNPJ, inclusive no formato alfanumérico, e confere os dígitos. |
 | [Ferramentas de texto e listas](https://cpzjunior.github.io/tech-tools/pt-br/text/) | Combina operações para limpar, ordenar, separar, juntar, converter e comparar textos e listas. |
 | [Gerador e codificador de URL](https://cpzjunior.github.io/tech-tools/pt-br/url/) | Transforma títulos em URLs e codifica ou decodifica endereços. |
 | [Conversor de texto para web](https://cpzjunior.github.io/tech-tools/pt-br/web-text/) | Converte entre Markdown, HTML, texto formatado e texto puro, com uma versão simplificada para Medium e Substack. |
@@ -38,11 +38,36 @@ O GitHub Pages hospeda o site e, como qualquer hospedagem, recebe dados comuns d
 
 ## Use no seu site
 
-1. Faça um fork deste repositório.
-2. Edite [`src/config.js`](src/config.js): endereço, autoria, links e cores. `base` deve ser igual ao nome do repositório.
-3. Substitua `public/favicon.svg`.
-4. Em **Settings → Pages → Source**, escolha **GitHub Actions**.
-5. Faça push na `main` ou execute **Actions → Deploy → Run workflow**.
+Um fork publica a sua própria cópia em `https://<seu-usuario>.github.io/<repositorio>/`. O endereço é detectado automaticamente.
+
+1. Faça um fork deste repositório. Você pode mudar o nome dele, que faz parte do endereço.
+2. Na aba **Actions**, ative os workflows. O GitHub os desativa em forks.
+3. Em **Settings → Pages → Source**, escolha **GitHub Actions**.
+4. Edite [`src/config.js`](src/config.js) e substitua `public/favicon.svg`.
+5. Faça commit na `main`. O site é publicado em alguns minutos. Para publicar de novo sem mudanças, use **Actions → Deploy → Run workflow**.
+
+| Campo em `src/config.js` | O que muda |
+|---|---|
+| `name` | Nome do site, na página inicial e nos títulos. |
+| `author` | Seu nome, no rodapé e no link para voltar. |
+| `home` | Link para voltar na página inicial: um endereço, um por idioma ou `null` para remover. |
+| `colors` | Cores, e se o tema é escuro ou claro. |
+| `site`, `base`, `repo` | Deixe `null`, exceto se usar domínio próprio ou outro repositório de código. |
+
+Se `author` ou `home` ainda tiverem os valores originais, o deploy mostra um aviso.
+
+### Mudanças opcionais
+
+- **Domínio próprio:** preencha `site`, como `https://tools.example.com`, e configure o domínio em **Settings → Pages**.
+- **Menos ferramentas:** remova linhas de [`src/tools/index.js`](src/tools/index.js).
+- **Menos idiomas:** remova itens de `LANGS` em [`src/i18n.js`](src/i18n.js). O inglês (`en`) precisa ficar.
+- **Atualizações:** use **Sync fork** no GitHub para receber novas ferramentas e correções.
+
+### Crédito
+
+O rodapé de um fork leva ao seu código e a este projeto. A Licença MIT exige manter o arquivo [`LICENSE`](LICENSE), com o aviso de copyright. Manter o link no rodapé é opcional, mas bem-vindo.
+
+### Use só a lógica
 
 Para usar só a lógica, copie o arquivo da ferramenta em [`src/tools/`](src/tools/). `guid.js` não tem dependências, e os demais precisam de `json.js` ou dos pacotes que importam no início do arquivo. Por exemplo:
 
@@ -67,7 +92,7 @@ npm run build    # saída em dist/
 
 | Caminho | Descrição |
 |---|---|
-| `src/config.js` | Endereço, autoria, links e cores. |
+| `src/config.js` | Nome, autoria, links, cores e endereço. |
 | `src/i18n.js` | Idiomas, rotas e todos os textos da interface. |
 | `src/tools/` | Lógica de cada ferramenta, independente da página, e a lista de ferramentas publicadas. |
 | `src/text-tool.js` | Comportamento comum das páginas que transformam um texto em outro, criadas com `TextTool.astro`. |
@@ -79,7 +104,7 @@ npm run build    # saída em dist/
 ### Adicionar uma ferramenta
 
 1. Escreva a lógica em `src/tools/<id>.js` e os testes em `tests/<id>.test.js`.
-2. Adicione o id em `src/tools/index.js`.
+2. Adicione o id em `src/tools/index.js`, na ordem alfabética do nome em inglês.
 3. Adicione os textos em `src/i18n.js`, em todos os idiomas.
 4. Crie o componente em `src/components/` e inclua-o em `src/pages/[...path].astro`.
 

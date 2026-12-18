@@ -29,7 +29,7 @@ export function getStaticPaths() {
 
 const { lang, tool } = Astro.props;
 const t = T[lang];
-const title = tool ? `${t.tools[tool].name} | Tech Tools` : `Tech Tools | ${CONFIG.author}`;
+const title = tool ? `${t.tools[tool].name} | ${CONFIG.name}` : `${CONFIG.name} | ${CONFIG.author}`;
 const description = tool ? `${t.tools[tool].description} ${t.privacy}` : t.intro;
 ---
 

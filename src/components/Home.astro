@@ -1,4 +1,5 @@
 ---
+import { CONFIG } from '../config.js';
 import { T, pageUrl } from '../i18n.js';
 import { TOOLS } from '../tools/index.js';
 
@@ -6,7 +7,7 @@ const { lang } = Astro.props;
 const t = T[lang];
 ---
 
-<h1>Tech Tools</h1>
+<h1>{CONFIG.name}</h1>
 <p class="muted">{t.intro}</p>
 
 <ul>

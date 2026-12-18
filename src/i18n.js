@@ -22,6 +22,8 @@ export const T = {
     verify: 'Check the source code',
     license: 'MIT License',
     sourceCode: 'Source code',
+    basedOn: 'Based on',
+    by: 'by',
     noscript: 'This tool needs JavaScript to run in your browser.',
     textTool: {
       input: 'Input',
@@ -527,6 +529,8 @@ export const T = {
     verify: 'Consulta el código fuente',
     license: 'Licencia MIT',
     sourceCode: 'Código fuente',
+    basedOn: 'Basado en',
+    by: 'de',
     noscript: 'Esta herramienta necesita JavaScript para funcionar en tu navegador.',
     textTool: {
       input: 'Entrada',
@@ -1032,6 +1036,8 @@ export const T = {
     verify: 'Controlla il codice sorgente',
     license: 'Licenza MIT',
     sourceCode: 'Codice sorgente',
+    basedOn: 'Basato su',
+    by: 'di',
     noscript: 'Questo strumento richiede JavaScript per funzionare nel tuo browser.',
     textTool: {
       input: 'Input',
@@ -1537,6 +1543,8 @@ export const T = {
     verify: 'Confira o código-fonte',
     license: 'Licença MIT',
     sourceCode: 'Código-fonte',
+    basedOn: 'Baseado em',
+    by: 'de',
     noscript: 'Esta ferramenta precisa de JavaScript para rodar no seu navegador.',
     textTool: {
       input: 'Entrada',

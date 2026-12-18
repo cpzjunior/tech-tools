@@ -1,7 +1,8 @@
-// Ferramentas publicadas, na ordem da página inicial.
+// Ferramentas publicadas, em ordem alfabética do nome em inglês. Para tirar uma do site, remova a linha.
 // O id define a URL (/<id>/) e a chave dos textos em src/i18n.js.
 export const TOOLS = [
   'base64',
+  'test-data',
   'dates',
   'guid',
   'json-yaml',
@@ -9,7 +10,6 @@ export const TOOLS = [
   'qr-code',
   'regex',
   'sql',
-  'test-data',
   'text',
   'url',
   'web-text',
