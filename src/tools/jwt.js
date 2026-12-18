@@ -1,8 +1,9 @@
 // Leitura e verificação de JWTs assinados (JWS compacto, RFC 7515 e RFC 7519).
 // Não depende da página: funciona em navegadores e no Node.js. Não acessa a rede nem guarda dados.
 
+import { formatJson } from './json.js';
+
 export const MAX_LENGTH = 100_000;
-const MAX_DEPTH = 100;
 
 const HASH = { 256: 'SHA-256', 384: 'SHA-384', 512: 'SHA-512' };
 const CURVE = { 256: 'P-256', 384: 'P-384', 512: 'P-521' };
@@ -39,41 +40,18 @@ function decodePart(part) {
     throw new JwtError('json');
   }
   if (!isObject(value)) throw new JwtError('json');
-  return { value, text: formatJson(text) };
+  return { value, text: formatJson(revealHidden(text)) };
 }
 
 /**
- * Indenta um JSON válido sem reescrever os valores: números grandes e chaves repetidas são preservados.
- * Caracteres invisíveis ou que invertem a direção do texto viram \uXXXX, para não disfarçar o conteúdo.
+ * Troca por \uXXXX os caracteres invisíveis ou que invertem a direção do texto, para não disfarçar o conteúdo.
+ * Em um JSON válido, eles só aparecem dentro de textos: o significado não muda.
  */
-export function formatJson(text) {
-  const visible = text.replace(
+export const revealHidden = (json) =>
+  json.replace(
     /[\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g,
     (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`
   );
-  const tokens = visible.match(/"[^"\\]*(?:\\.[^"\\]*)*"|[^\s{}[\],:"]+|[{}[\],:]/g) ?? [];
-  let out = '';
-  let depth = 0;
-  const line = () => `\n${'  '.repeat(depth)}`;
-
-  for (let i = 0; i < tokens.length; i++) {
-    const token = tokens[i];
-    if (token === '{' || token === '[') {
-      if (tokens[i + 1] === '}' || tokens[i + 1] === ']') {
-        out += token + tokens[++i];
-      } else {
-        if (++depth > MAX_DEPTH) return visible; // indentar demais travaria a página
-        out += token + line();
-      }
-    } else if (token === '}' || token === ']') {
-      depth--;
-      out += line() + token;
-    } else if (token === ',') out += token + line();
-    else if (token === ':') out += ': ';
-    else out += token;
-  }
-  return out;
-}
 
 /** Decodifica um JWT. Não verifica a assinatura: o conteúdo ainda não é confiável. */
 export function decodeJwt(input) {

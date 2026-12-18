@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_LENGTH, decodeJwt, formatJson, readTimes, usesSecret, verifyJwt } from '../src/tools/jwt.js';
+import { MAX_LENGTH, decodeJwt, readTimes, revealHidden, usesSecret, verifyJwt } from '../src/tools/jwt.js';
 
 const { subtle } = crypto;
 const b64 = (data) => Buffer.from(data).toString('base64url');
@@ -140,14 +140,9 @@ test('formatação preserva números grandes, chaves repetidas e textos', () => 
 });
 
 test('formatação revela caracteres invisíveis e bidirecionais', () => {
-  const text = formatJson('{"u":"a\u202eb\u200bc"}');
-  assert.equal(text, '{\n  "u": "a\\u202eb\\u200bc"\n}');
+  const text = revealHidden('{"u":"a\u202eb\u200bc"}');
+  assert.equal(text, '{"u":"a\\u202eb\\u200bc"}');
   assert.deepEqual(JSON.parse(text), { u: 'a\u202eb\u200bc' });
-});
-
-test('aninhamento excessivo não é indentado', () => {
-  const text = `${'['.repeat(5000)}1${']'.repeat(5000)}`;
-  assert.equal(formatJson(text), text);
 });
 
 test('datas', () => {

@@ -1,0 +1,149 @@
+---
+import { T } from '../i18n.js';
+
+const { lang } = Astro.props;
+const { noscript, tools } = T[lang];
+const t = tools.sql;
+// Desliga o preenchimento e o corretor, que em alguns navegadores envia o texto a um servidor.
+const isolated = { autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', translate: 'no' };
+---
+
+<h1>{t.name}</h1>
+<p class="muted">{t.description}</p>
+<p class="muted small">{t.scope}</p>
+<noscript><p>{noscript}</p></noscript>
+
+<div id="sql" data-messages={JSON.stringify(t.messages)}>
+  <div class="options">
+    <div>
+      <label class="title" for="sql-dialect">{t.dialect}</label>
+      <select id="sql-dialect" autocomplete="off">
+        <option value="sql">{t.standard}</option>
+        <option value="transactsql">SQL Server (T-SQL)</option>
+        <option value="postgresql">PostgreSQL</option>
+        <option value="mysql">MySQL</option>
+        <option value="sqlite">SQLite</option>
+        <option value="plsql">Oracle (PL/SQL)</option>
+      </select>
+    </div>
+    <div>
+      <label class="title" for="sql-keywords">{t.keywords}</label>
+      <select id="sql-keywords" autocomplete="off">
+        <option value="preserve">{t.preserve}</option>
+        <option value="upper">{t.upper}</option>
+        <option value="lower">{t.lower}</option>
+      </select>
+    </div>
+    <div>
+      <label class="title" for="sql-indent">{t.indent}</label>
+      <select id="sql-indent" autocomplete="off">
+        <option value="2">2</option>
+        <option value="4">4</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="panes">
+    <div>
+      <label class="title" for="sql-input">{t.input}</label>
+      <textarea id="sql-input" rows="16" wrap="off" {...isolated}></textarea>
+    </div>
+    <div>
+      <label class="title" for="sql-output">{t.output}</label>
+      <textarea id="sql-output" rows="16" wrap="off" readonly {...isolated}></textarea>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button type="button" id="sql-copy" class="primary">{t.copy}</button>
+    <button type="button" id="sql-clear">{t.clear}</button>
+  </div>
+  <p id="sql-status" class="status" role="status"></p>
+  <p class="muted small">{t.memory}</p>
+</div>
+
+<script>
+  import { formatSql } from '../tools/sql.js';
+
+  const $ = (id) => document.getElementById(`sql-${id}`);
+  const messages = JSON.parse(document.getElementById('sql').dataset.messages);
+  const input = $('input');
+  const output = $('output');
+  const status = $('status');
+  const copy = $('copy');
+  const copyLabel = copy.textContent;
+  let timer;
+
+  const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, name) => values[name]);
+
+  function run() {
+    clearTimeout(timer);
+    output.value = '';
+    status.textContent = '';
+    status.dataset.level = '';
+    try {
+      output.value = formatSql(input.value, {
+        dialect: $('dialect').value,
+        keywordCase: $('keywords').value,
+        indent: Number($('indent').value),
+      });
+    } catch (error) {
+      const message = messages[error.code] ?? messages.syntax;
+      const place = error.line ? ` ${fill(messages.place, error)}` : '';
+      status.textContent = `✕ ${message}${place}`;
+      status.dataset.level = 'bad';
+    }
+  }
+
+  function clear() {
+    input.value = '';
+    run();
+  }
+
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(run, 150);
+  });
+  for (const select of document.querySelectorAll('#sql select')) select.addEventListener('change', run);
+  $('clear').addEventListener('click', () => {
+    clear();
+    input.focus();
+  });
+  copy.addEventListener('click', async () => {
+    run(); // a última digitação pode ainda não ter sido processada
+    if (!output.value) return;
+    try {
+      await navigator.clipboard.writeText(output.value);
+      copy.textContent = messages.copied;
+      setTimeout(() => (copy.textContent = copyLabel), 1500);
+    } catch {
+      output.select();
+      status.textContent = messages.copyFailed;
+    }
+  });
+  // Sem isso, o navegador poderia manter o texto em cache ao sair da página e voltar.
+  addEventListener('pagehide', clear);
+  clear();
+</script>
+
+<style>
+  .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 1rem; margin: 2rem 0 1.25rem; }
+  .title { display: block; margin-bottom: 0.4rem; font-size: 0.85rem; color: var(--muted); }
+  select, textarea, button {
+    font: inherit;
+    color: var(--fg);
+    background: var(--surface);
+    border: 1px solid var(--faint);
+    border-radius: 6px;
+  }
+  select { width: 100%; padding: 0.5rem 0.6rem; }
+  .panes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; }
+  textarea { display: block; width: 100%; padding: 0.8rem 0.9rem; font: 0.88rem/1.55 var(--mono); resize: vertical; white-space: pre; }
+  .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 1rem 0; }
+  button { padding: 0.55rem 1.1rem; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .status { min-height: 1.7em; margin: 0 0 0.75rem; }
+  .status[data-level='bad'] { color: light-dark(#b42318, #ff8f85); }
+  .small { font-size: 0.92rem; }
+</style>

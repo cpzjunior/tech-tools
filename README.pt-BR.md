@@ -12,7 +12,9 @@ Sem rastreamento e sem envio de dados. Código aberto e fácil de adicionar ao s
 | Ferramenta | Descrição |
 |---|---|
 | [Gerador de GUID](https://cpzjunior.github.io/tech-tools/pt-br/guid/) | GUIDs v4 (aleatórios) e v7 (ordenáveis por tempo), até 1.000 por vez, em diferentes formatos. |
+| [Formatador de JSON e YAML](https://cpzjunior.github.io/tech-tools/pt-br/json-yaml/) | Formata, valida e converte JSON e YAML, preservando números grandes e, no YAML, os comentários. |
 | [Decodificador de JWT](https://cpzjunior.github.io/tech-tools/pt-br/jwt/) | Lê o conteúdo de um JWT e verifica a assinatura (HS, RS, PS e ES, com SHA-256, 384 ou 512). |
+| [Formatador de SQL](https://cpzjunior.github.io/tech-tools/pt-br/sql/) | Formata consultas de SQL Server, PostgreSQL, MySQL, SQLite e Oracle. |
 
 A interface está disponível em inglês, espanhol, italiano e português do Brasil.
 
@@ -20,9 +22,9 @@ A interface está disponível em inglês, espanhol, italiano e português do Bra
 
 - Todo o processamento acontece no navegador. Não há servidor, analytics nem cookies.
 - Uma [Content Security Policy](src/layouts/Base.astro) com `connect-src 'none'` bloqueia requisições de rede feitas pelos scripts da página, e só scripts do próprio site podem rodar.
-- Nada é armazenado: o que você digita fica na memória da página, nunca em cookies, no armazenamento do navegador ou no endereço. A página de JWT descarta o token e a chave quando você sai.
+- Nada é armazenado: o que você digita fica na memória da página, nunca em cookies, no armazenamento do navegador ou no endereço. As páginas de JWT, de JSON e YAML e de SQL descartam o conteúdo quando você sai.
 - Os valores aleatórios vêm de `crypto.getRandomValues`, e as assinaturas são verificadas com a Web Crypto API.
-- O [Astro](https://astro.build) é a única dependência direta, usada para gerar o site.
+- Há três dependências diretas: o [Astro](https://astro.build) gera o site, e [yaml](https://github.com/eemeli/yaml) e [sql-formatter](https://github.com/sql-formatter-org/sql-formatter) rodam só nas páginas que as usam.
 
 O GitHub Pages hospeda o site e, como qualquer hospedagem, recebe dados comuns de acesso, como o endereço IP.
 
@@ -34,7 +36,7 @@ O GitHub Pages hospeda o site e, como qualquer hospedagem, recebe dados comuns d
 4. Em **Settings → Pages → Source**, escolha **GitHub Actions**.
 5. Faça push na `main` ou execute **Actions → Deploy → Run workflow**.
 
-Para usar só a lógica, copie o arquivo da ferramenta em [`src/tools/`](src/tools/). Eles não têm dependências. Por exemplo:
+Para usar só a lógica, copie o arquivo da ferramenta em [`src/tools/`](src/tools/). `guid.js` não tem dependências, `jwt.js` precisa de `json.js`, `json-yaml.js` precisa de `json.js` e do pacote `yaml`, e `sql.js` precisa de `json.js` e do pacote `sql-formatter`. Por exemplo:
 
 ```js
 import { generateGuids, formatGuid } from './guid.js';

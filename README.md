@@ -12,7 +12,9 @@ No tracking, no uploads. Open source and easy to add to your own site.
 | Tool | Description |
 |---|---|
 | [GUID Generator](https://cpzjunior.github.io/tech-tools/guid/) | v4 (random) and v7 (sortable by time) GUIDs, up to 1,000 at once, in different formats. |
+| [JSON and YAML Formatter](https://cpzjunior.github.io/tech-tools/json-yaml/) | Formats, validates, and converts JSON and YAML, keeping large numbers and, in YAML, comments. |
 | [JWT Decoder](https://cpzjunior.github.io/tech-tools/jwt/) | Reads the contents of a JWT and verifies its signature (HS, RS, PS, and ES, with SHA-256, 384, or 512). |
+| [SQL Formatter](https://cpzjunior.github.io/tech-tools/sql/) | Formats queries for SQL Server, PostgreSQL, MySQL, SQLite, and Oracle. |
 
 The interface is available in English, Spanish, Italian, and Brazilian Portuguese.
 
@@ -20,9 +22,9 @@ The interface is available in English, Spanish, Italian, and Brazilian Portugues
 
 - All processing happens in the browser. There is no server, analytics, or cookies.
 - A [Content Security Policy](src/layouts/Base.astro) with `connect-src 'none'` blocks network requests made by the page's scripts, and only scripts from the site itself can run.
-- Nothing is stored: what you enter stays in the page's memory, never in cookies, browser storage, or the address. The JWT page discards the token and the key when you leave.
+- Nothing is stored: what you enter stays in the page's memory, never in cookies, browser storage, or the address. The JWT, JSON and YAML, and SQL pages discard their contents when you leave.
 - Random values come from `crypto.getRandomValues`, and signatures are verified with the Web Crypto API.
-- [Astro](https://astro.build) is the only direct dependency, used to build the site.
+- There are three direct dependencies: [Astro](https://astro.build) builds the site, and [yaml](https://github.com/eemeli/yaml) and [sql-formatter](https://github.com/sql-formatter-org/sql-formatter) run only on the pages that use them.
 
 GitHub Pages hosts the site and, like any host, receives ordinary access data such as your IP address.
 
@@ -34,7 +36,7 @@ GitHub Pages hosts the site and, like any host, receives ordinary access data su
 4. In **Settings → Pages → Source**, choose **GitHub Actions**.
 5. Push to `main`, or run **Actions → Deploy → Run workflow**.
 
-To use only the logic, copy the tool's file from [`src/tools/`](src/tools/). They have no dependencies. For example:
+To use only the logic, copy the tool's file from [`src/tools/`](src/tools/). `guid.js` has no dependencies, `jwt.js` needs `json.js`, `json-yaml.js` needs `json.js` and the `yaml` package, and `sql.js` needs `json.js` and the `sql-formatter` package. For example:
 
 ```js
 import { generateGuids, formatGuid } from './guid.js';
