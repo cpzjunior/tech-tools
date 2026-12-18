@@ -3,6 +3,7 @@
 import Base from '../layouts/Base.astro';
 import Home from '../components/Home.astro';
 import Guid from '../components/Guid.astro';
+import Jwt from '../components/Jwt.astro';
 import { CONFIG } from '../config.js';
 import { LANGS, T, routePath } from '../i18n.js';
 import { TOOLS } from '../tools/index.js';
@@ -25,4 +26,5 @@ const description = tool ? `${t.tools[tool].description} ${t.privacy}` : t.intro
 <Base lang={lang} tool={tool} title={title} description={description}>
   {!tool && <Home lang={lang} />}
   {tool === 'guid' && <Guid lang={lang} />}
+  {tool === 'jwt' && <Jwt lang={lang} />}
 </Base>

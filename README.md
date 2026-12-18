@@ -1,5 +1,5 @@
-| 🇺🇸 [en](README.md) | 🇧🇷 [pt-BR](README.pt-BR.md) |
-|---|---|
+| 🇺🇸 [en](README.md) | 🇪🇸 [es](README.es.md) | 🇮🇹 [it](README.it.md) | 🇧🇷 [pt-BR](README.pt-BR.md) |
+|---|---|---|---|
 
 # tech-tools
 
@@ -12,6 +12,7 @@ No tracking, no uploads. Open source and easy to add to your own site.
 | Tool | Description |
 |---|---|
 | [GUID Generator](https://cpzjunior.github.io/tech-tools/guid/) | v4 (random) and v7 (sortable by time) GUIDs, up to 1,000 at once, in different formats. |
+| [JWT Decoder](https://cpzjunior.github.io/tech-tools/jwt/) | Reads the contents of a JWT and verifies its signature (HS, RS, PS, and ES, with SHA-256, 384, or 512). |
 
 The interface is available in English, Spanish, Italian, and Brazilian Portuguese.
 
@@ -19,7 +20,8 @@ The interface is available in English, Spanish, Italian, and Brazilian Portugues
 
 - All processing happens in the browser. There is no server, analytics, or cookies.
 - A [Content Security Policy](src/layouts/Base.astro) with `connect-src 'none'` blocks network requests made by the page's scripts, and only scripts from the site itself can run.
-- Random values come from `crypto.getRandomValues`.
+- Nothing is stored: what you enter stays in the page's memory, never in cookies, browser storage, or the address. The JWT page discards the token and the key when you leave.
+- Random values come from `crypto.getRandomValues`, and signatures are verified with the Web Crypto API.
 - [Astro](https://astro.build) is the only direct dependency, used to build the site.
 
 GitHub Pages hosts the site and, like any host, receives ordinary access data such as your IP address.
@@ -32,7 +34,7 @@ GitHub Pages hosts the site and, like any host, receives ordinary access data su
 4. In **Settings → Pages → Source**, choose **GitHub Actions**.
 5. Push to `main`, or run **Actions → Deploy → Run workflow**.
 
-To use only the logic, copy [`src/tools/guid.js`](src/tools/guid.js). It has no dependencies:
+To use only the logic, copy the tool's file from [`src/tools/`](src/tools/). They have no dependencies. For example:
 
 ```js
 import { generateGuids, formatGuid } from './guid.js';
@@ -72,7 +74,7 @@ npm run build    # output in dist/
 
 ## Contributing
 
-Suggestions and fixes are welcome, especially reviews of the translations. Open an issue or submit a Pull Request.
+Suggestions and fixes are welcome, especially reviews of the translations. See the [contribution guide](CONTRIBUTING.md).
 
 ## License
 

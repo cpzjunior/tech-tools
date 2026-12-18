@@ -1,0 +1,181 @@
+---
+import { T } from '../i18n.js';
+
+const { lang } = Astro.props;
+const { noscript, tools } = T[lang];
+const t = tools.jwt;
+// Desliga preenchimento, gerenciadores de senha e o corretor, que em alguns navegadores envia o texto a um servidor.
+const isolated = {
+  autocomplete: 'off',
+  autocapitalize: 'off',
+  autocorrect: 'off',
+  spellcheck: 'false',
+  translate: 'no',
+  'data-1p-ignore': true,
+  'data-bwignore': true,
+  'data-lpignore': 'true',
+};
+---
+
+<h1>{t.name}</h1>
+<p class="muted">{t.description}</p>
+<noscript><p>{noscript}</p></noscript>
+
+<div id="jwt" data-messages={JSON.stringify(t.messages)}>
+  <label class="title" for="jwt-token">{t.token}</label>
+  <textarea id="jwt-token" rows="6" placeholder="eyJ…" {...isolated}></textarea>
+  <div class="actions">
+    <button type="button" id="jwt-clear">{t.clear}</button>
+    <span id="jwt-status" class="muted" role="status"></span>
+  </div>
+  <p class="muted small">{t.memory}</p>
+
+  <div id="jwt-result" hidden>
+    <p id="jwt-signature" class="signature" role="status"></p>
+
+    <label class="title" for="jwt-key"><span id="jwt-key-label"></span></label>
+    <textarea id="jwt-key" rows="3" {...isolated}></textarea>
+    <label id="jwt-base64-row" class="check"><input type="checkbox" id="jwt-base64" autocomplete="off" /> {t.base64}</label>
+
+    <dl id="jwt-times">
+      {['exp', 'nbf', 'iat'].map((claim) => (
+        <div data-claim={claim} hidden>
+          <dt>{t[claim]} <code>{claim}</code></dt>
+          <dd></dd>
+        </div>
+      ))}
+    </dl>
+
+    {['header', 'payload'].map((part) => (
+      <section>
+        <div class="bar">
+          <h2>{t[part]}</h2>
+          <button type="button" data-copy={`jwt-${part}`}>{t.copy}</button>
+        </div>
+        <pre id={`jwt-${part}`} tabindex="0" translate="no"></pre>
+      </section>
+    ))}
+  </div>
+</div>
+
+<script>
+  // Conteúdo do token só entra na página por textContent: nunca é interpretado como HTML.
+  import { decodeJwt, readTimes, usesSecret, verifyJwt } from '../tools/jwt.js';
+
+  const $ = (id) => document.getElementById(id);
+  const messages = JSON.parse($('jwt').dataset.messages);
+  const token = $('jwt-token');
+  const key = $('jwt-key');
+  const base64 = $('jwt-base64');
+  const status = $('jwt-status');
+  const signature = $('jwt-signature');
+  const dates = new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'long' });
+  let jwt = null;
+  let check = 0;
+
+  function showTimes() {
+    const times = new Map(jwt ? readTimes(jwt.payload).map((time) => [time.claim, time]) : []);
+    for (const row of $('jwt-times').children) {
+      const time = times.get(row.dataset.claim);
+      row.hidden = !time;
+      const parts = time ? [time.state !== 'invalid' && dates.format(time.date), messages[time.state]] : [];
+      const text = parts.filter(Boolean).join(' · ');
+      const value = row.querySelector('dd');
+      if (value.textContent !== text) value.textContent = text;
+      value.dataset.level = !time || time.state === 'ok' ? '' : 'bad';
+    }
+  }
+
+  async function verify() {
+    const current = ++check;
+    // Apaga o resultado anterior antes de esperar: ele não vale para a nova entrada.
+    signature.textContent = '';
+    signature.dataset.level = '';
+    if (!jwt) return;
+    const result = await verifyJwt(jwt, key.value, { base64: base64.checked });
+    if (current !== check) return; // a entrada mudou durante a verificação
+    signature.textContent = messages[result];
+    signature.dataset.level = result === 'verified' ? 'good' : result === 'unverified' ? '' : 'bad';
+  }
+
+  function decode() {
+    jwt = null;
+    status.textContent = '';
+    try {
+      jwt = decodeJwt(token.value);
+    } catch (error) {
+      if (error.code !== 'empty') status.textContent = messages[error.code] ?? messages.json;
+    }
+    const secret = usesSecret(jwt?.header.alg);
+    $('jwt-result').hidden = !jwt;
+    $('jwt-header').textContent = jwt?.headerText ?? '';
+    $('jwt-payload').textContent = jwt?.payloadText ?? '';
+    $('jwt-key-label').textContent = secret ? messages.secret : messages.publicKey;
+    $('jwt-base64-row').hidden = !secret;
+    showTimes();
+    verify();
+  }
+
+  function clear() {
+    token.value = '';
+    key.value = '';
+    base64.checked = false;
+    decode();
+  }
+
+  token.addEventListener('input', decode);
+  key.addEventListener('input', verify);
+  base64.addEventListener('change', verify);
+  $('jwt-clear').addEventListener('click', () => {
+    clear();
+    token.focus();
+  });
+  for (const button of document.querySelectorAll('[data-copy]')) {
+    const label = button.textContent;
+    button.addEventListener('click', async () => {
+      const source = $(button.dataset.copy);
+      try {
+        await navigator.clipboard.writeText(source.textContent);
+        button.textContent = messages.copied;
+        setTimeout(() => (button.textContent = label), 1500);
+      } catch {
+        getSelection().selectAllChildren(source);
+        status.textContent = messages.copyFailed;
+      }
+    });
+  }
+  // Sem isso, o navegador poderia manter o token em cache ao sair da página e voltar.
+  addEventListener('pagehide', clear);
+  setInterval(showTimes, 1000); // o token pode expirar com a página aberta
+  clear();
+</script>
+
+<style>
+  #jwt { margin-top: 2rem; }
+  .title { display: block; margin-bottom: 0.4rem; font-size: 0.85rem; color: var(--muted); }
+  .small { font-size: 0.92rem; }
+  textarea, button, pre {
+    color: var(--fg);
+    background: var(--surface);
+    border: 1px solid var(--faint);
+    border-radius: 6px;
+  }
+  textarea, pre { display: block; width: 100%; padding: 0.8rem 0.9rem; font: 0.92rem/1.6 var(--mono); overflow-wrap: anywhere; }
+  textarea { resize: vertical; }
+  pre { margin: 0; max-height: 32rem; overflow: auto; white-space: pre-wrap; }
+  button { font: inherit; font-size: 0.92rem; padding: 0.35rem 0.9rem; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 0.75rem 0 1rem; }
+  .signature { margin: 2rem 0 1.25rem; padding-left: 0.9rem; border-left: 3px solid var(--muted); min-height: 1.7em; font-weight: 600; }
+  [data-level='good'] { color: light-dark(#18794e, #5fd38d); border-color: currentColor; }
+  [data-level='bad'] { color: light-dark(#b42318, #ff8f85); border-color: currentColor; }
+  .check { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.5rem; cursor: pointer; }
+  .check input { width: 1.05rem; height: 1.05rem; margin: 0; accent-color: var(--accent); }
+  dl { margin: 1.75rem 0 0; }
+  dl > div { display: flex; flex-wrap: wrap; gap: 0 1rem; padding: 0.45rem 0; border-top: 1px solid var(--faint); }
+  dt { min-width: 13rem; color: var(--muted); }
+  dt code { font: 0.85em var(--mono); opacity: 0.8; }
+  dd { margin: 0; }
+  .bar { display: flex; justify-content: space-between; align-items: center; margin: 1.75rem 0 0.5rem; }
+  h2 { margin: 0; font-size: 1.15rem; font-weight: 600; }
+</style>

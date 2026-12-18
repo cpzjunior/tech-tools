@@ -1,5 +1,5 @@
-| 🇺🇸 [en](README.md) | 🇧🇷 [pt-BR](README.pt-BR.md) |
-|---|---|
+| 🇺🇸 [en](README.md) | 🇪🇸 [es](README.es.md) | 🇮🇹 [it](README.it.md) | 🇧🇷 [pt-BR](README.pt-BR.md) |
+|---|---|---|---|
 
 # tech-tools
 
@@ -12,6 +12,7 @@ Sem rastreamento e sem envio de dados. Código aberto e fácil de adicionar ao s
 | Ferramenta | Descrição |
 |---|---|
 | [Gerador de GUID](https://cpzjunior.github.io/tech-tools/pt-br/guid/) | GUIDs v4 (aleatórios) e v7 (ordenáveis por tempo), até 1.000 por vez, em diferentes formatos. |
+| [Decodificador de JWT](https://cpzjunior.github.io/tech-tools/pt-br/jwt/) | Lê o conteúdo de um JWT e verifica a assinatura (HS, RS, PS e ES, com SHA-256, 384 ou 512). |
 
 A interface está disponível em inglês, espanhol, italiano e português do Brasil.
 
@@ -19,7 +20,8 @@ A interface está disponível em inglês, espanhol, italiano e português do Bra
 
 - Todo o processamento acontece no navegador. Não há servidor, analytics nem cookies.
 - Uma [Content Security Policy](src/layouts/Base.astro) com `connect-src 'none'` bloqueia requisições de rede feitas pelos scripts da página, e só scripts do próprio site podem rodar.
-- Os valores aleatórios vêm de `crypto.getRandomValues`.
+- Nada é armazenado: o que você digita fica na memória da página, nunca em cookies, no armazenamento do navegador ou no endereço. A página de JWT descarta o token e a chave quando você sai.
+- Os valores aleatórios vêm de `crypto.getRandomValues`, e as assinaturas são verificadas com a Web Crypto API.
 - O [Astro](https://astro.build) é a única dependência direta, usada para gerar o site.
 
 O GitHub Pages hospeda o site e, como qualquer hospedagem, recebe dados comuns de acesso, como o endereço IP.
@@ -32,7 +34,7 @@ O GitHub Pages hospeda o site e, como qualquer hospedagem, recebe dados comuns d
 4. Em **Settings → Pages → Source**, escolha **GitHub Actions**.
 5. Faça push na `main` ou execute **Actions → Deploy → Run workflow**.
 
-Para usar só a lógica, copie [`src/tools/guid.js`](src/tools/guid.js). O arquivo não tem dependências:
+Para usar só a lógica, copie o arquivo da ferramenta em [`src/tools/`](src/tools/). Eles não têm dependências. Por exemplo:
 
 ```js
 import { generateGuids, formatGuid } from './guid.js';
@@ -72,7 +74,7 @@ npm run build    # saída em dist/
 
 ## Contribuir
 
-Sugestões e correções são bem-vindas, principalmente revisões das traduções. Abra uma issue ou envie um Pull Request.
+Sugestões e correções são bem-vindas, principalmente revisões das traduções. Veja o [guia de contribuição](CONTRIBUTING.pt-BR.md).
 
 ## Licença
 
