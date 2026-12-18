@@ -1,0 +1,278 @@
+---
+import { T } from '../i18n.js';
+import { LEVELS } from '../tools/qr-code.js';
+
+const { lang } = Astro.props;
+const { noscript, textTool, tools } = T[lang];
+const t = tools['qr-code'];
+const isolated = { autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', translate: 'no', 'data-1p-ignore': true, 'data-bwignore': true, 'data-lpignore': 'true' };
+const CONTACT = ['name', 'organization', 'title', 'phone', 'email', 'url'];
+---
+
+<h1>{t.name}</h1>
+<p class="muted">{t.description}</p>
+<noscript><p>{noscript}</p></noscript>
+
+<div id="qr-code" class="text-tool" data-messages={JSON.stringify(t.messages)}>
+  <section>
+    <h2>{t.generate}</h2>
+    <div class="maker">
+      <div>
+        <label class="title" for="qr-code-type">{t.type}</label>
+        <select id="qr-code-type" autocomplete="off">
+          {['text', 'wifi', 'contact'].map((type) => <option value={type}>{t.types[type]}</option>)}
+        </select>
+
+        <div data-type="text">
+          <label class="title" for="qr-code-text">{t.text}</label>
+          <textarea id="qr-code-text" data-field="text" rows="5" wrap="soft" {...isolated}></textarea>
+        </div>
+
+        <div data-type="wifi" hidden>
+          <label class="title" for="qr-code-ssid">{t.ssid}</label>
+          <input type="text" id="qr-code-ssid" data-field="ssid" {...isolated} />
+          <label class="title" for="qr-code-security">{t.security}</label>
+          <select id="qr-code-security" data-field="security" autocomplete="off">
+            <option value="WPA">WPA / WPA2 / WPA3</option>
+            <option value="WEP">WEP</option>
+            <option value="nopass">{t.open}</option>
+          </select>
+          <label class="title" for="qr-code-password">{t.password}</label>
+          <input type="text" id="qr-code-password" data-field="password" {...isolated} />
+          <label class="toggle"><input type="checkbox" data-field="hidden" autocomplete="off" /> {t.hidden}</label>
+        </div>
+
+        <div data-type="contact" hidden>
+          {CONTACT.map((field) => (
+            <>
+              <label class="title" for={`qr-code-contact-${field}`}>{t.contact[field]}</label>
+              <input type="text" id={`qr-code-contact-${field}`} data-field={field} {...isolated} />
+            </>
+          ))}
+        </div>
+
+        <div class="options">
+          <div>
+            <label class="title" for="qr-code-level">{t.level}</label>
+            <select id="qr-code-level" autocomplete="off">
+              {LEVELS.map((level) => <option value={level} selected={level === 'medium'}>{t.levels[level]}</option>)}
+            </select>
+          </div>
+          <div>
+            <label class="title" for="qr-code-size">{t.size}</label>
+            <select id="qr-code-size" autocomplete="off">
+              {[256, 512, 1024, 2048].map((size) => <option value={size} selected={size === 512}>{size} px</option>)}
+            </select>
+          </div>
+          <div><label class="title" for="qr-code-dark">{t.dark}</label><input type="color" id="qr-code-dark" value="#000000" autocomplete="off" /></div>
+          <div><label class="title" for="qr-code-light">{t.light}</label><input type="color" id="qr-code-light" value="#ffffff" autocomplete="off" /></div>
+        </div>
+      </div>
+
+      <div>
+        <div id="qr-code-view" role="img" aria-label={t.image}></div>
+        <p id="qr-code-status" class="status" role="status"></p>
+        <div class="actions">
+          <button type="button" id="qr-code-png" class="primary">{t.png}</button>
+          <button type="button" id="qr-code-svg">{t.svg}</button>
+          <button type="button" id="qr-code-clear">{textTool.clear}</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>{t.read}</h2>
+    <p class="muted small">{t.readHint}</p>
+    <button type="button" id="qr-code-choose">{t.choose}</button>
+    <input type="file" id="qr-code-file" accept="image/*" aria-label={t.choose} autocomplete="off" hidden />
+    <p id="qr-code-read-status" class="status" role="status"></p>
+    <div id="qr-code-read-row" hidden>
+      <textarea id="qr-code-read" rows="4" wrap="soft" readonly aria-label={t.content} {...isolated}></textarea>
+      <div class="actions"><button type="button" id="qr-code-copy">{t.copy}</button></div>
+    </div>
+  </section>
+  <p class="muted small">{t.memory}</p>
+</div>
+
+<script>
+  import { buildContent, checkColors, createMatrix, matrixToPath, matrixToSvg } from '../tools/qr-code.js';
+
+  const SVG = 'http://www.w3.org/2000/svg';
+  const $ = (id) => document.getElementById(`qr-code-${id}`);
+  const root = document.getElementById('qr-code');
+  const messages = JSON.parse(root.dataset.messages);
+  const groups = [...root.querySelectorAll('[data-type]')];
+  const picker = $('file');
+  let matrix = null;
+  let reading = 0;
+
+  const colors = () => ({ dark: $('dark').value, light: $('light').value });
+
+  function show(status, message, bad = false) {
+    $(status).textContent = message;
+    $(status).dataset.level = bad ? 'bad' : '';
+  }
+
+  function draw() {
+    const { dark, light } = colors();
+    const n = matrix.length;
+    const svg = document.createElementNS(SVG, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${n} ${n}`);
+    svg.setAttribute('shape-rendering', 'crispEdges');
+    for (const [fill, d] of [[light, `M0 0h${n}v${n}H0z`], [dark, matrixToPath(matrix)]]) {
+      const path = document.createElementNS(SVG, 'path');
+      path.setAttribute('fill', fill);
+      path.setAttribute('d', d);
+      svg.append(path);
+    }
+    $('view').replaceChildren(svg);
+  }
+
+  function run() {
+    matrix = null;
+    $('view').replaceChildren();
+    show('status', '');
+    const type = $('type').value;
+    for (const group of groups) group.hidden = group.dataset.type !== type;
+    const fields = Object.fromEntries(
+      [...root.querySelectorAll(`[data-type="${type}"] [data-field]`)].map((field) => [field.dataset.field, field.type === 'checkbox' ? field.checked : field.value])
+    );
+    $('password').disabled = fields.security === 'nopass';
+    const content = buildContent(type, fields);
+    if (!content) return;
+    try {
+      matrix = createMatrix(content, $('level').value);
+      draw();
+      const problem = checkColors(colors().dark, colors().light);
+      if (problem !== 'ok') show('status', `⚠ ${messages[problem]}`);
+    } catch (error) {
+      show('status', `✕ ${messages[error.code] ?? messages.tooLong}`, true);
+    }
+  }
+
+  function download(blob, extension) {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `qr-code.${extension}`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+  }
+
+  $('svg').addEventListener('click', () => {
+    if (matrix) download(new Blob([matrixToSvg(matrix, { ...colors(), size: Number($('size').value) })], { type: 'image/svg+xml' }), 'svg');
+  });
+  $('png').addEventListener('click', () => {
+    if (!matrix) return;
+    // Cada módulo ocupa um número inteiro de pixels, para as bordas ficarem nítidas; a sobra vira margem.
+    const size = Number($('size').value);
+    const scale = Math.max(1, Math.floor(size / matrix.length));
+    const side = Math.max(size, scale * matrix.length);
+    const start = Math.floor((side - scale * matrix.length) / 2);
+    const canvas = Object.assign(document.createElement('canvas'), { width: side, height: side });
+    const context = canvas.getContext('2d');
+    context.fillStyle = colors().light;
+    context.fillRect(0, 0, side, side);
+    context.fillStyle = colors().dark;
+    matrix.forEach((row, y) => row.forEach((on, x) => on && context.fillRect(start + x * scale, start + y * scale, scale, scale)));
+    canvas.toBlob((blob) => download(blob, 'png'), 'image/png');
+  });
+
+  /** Tenta ler em tamanhos diferentes: fotos grandes e recortes pequenos falham no tamanho original. */
+  async function decode(blob) {
+    const { default: decodeQR } = await import('qr/decode.js');
+    const image = await createImageBitmap(blob);
+    const largest = Math.max(image.width, image.height);
+    for (const target of [Math.min(largest, 1600), 800, 400]) {
+      const scale = target / largest;
+      const [width, height] = [image.width, image.height].map((side) => Math.max(1, Math.round(side * scale)));
+      const canvas = Object.assign(document.createElement('canvas'), { width, height });
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      context.fillStyle = '#ffffff'; // imagens com fundo transparente
+      context.fillRect(0, 0, width, height);
+      context.drawImage(image, 0, 0, width, height);
+      try {
+        return decodeQR(context.getImageData(0, 0, width, height));
+      } catch {
+        // tenta o próximo tamanho
+      }
+    }
+    return null;
+  }
+
+  async function read(blob) {
+    const current = ++reading;
+    $('read-row').hidden = true;
+    $('read').value = '';
+    show('read-status', messages.reading);
+    let content = null;
+    let failure = 'notFound';
+    try {
+      content = await decode(blob);
+    } catch {
+      failure = 'badImage';
+    }
+    if (current !== reading) return;
+    show('read-status', content === null ? `✕ ${messages[failure]}` : messages.check, content === null);
+    $('read-row').hidden = content === null;
+    $('read').value = content ?? '';
+  }
+
+  $('choose').addEventListener('click', () => picker.click());
+  picker.addEventListener('change', () => {
+    if (picker.files[0]) read(picker.files[0]);
+    picker.value = '';
+  });
+  addEventListener('paste', (event) => {
+    const image = [...event.clipboardData.files].find((file) => file.type.startsWith('image/'));
+    if (!image) return;
+    event.preventDefault();
+    read(image);
+  });
+  const copyLabel = $('copy').textContent;
+  $('copy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText($('read').value);
+      $('copy').textContent = messages.copied;
+      setTimeout(() => ($('copy').textContent = copyLabel), 1500);
+    } catch {
+      $('read').select();
+    }
+  });
+
+  function clearFields() {
+    for (const field of root.querySelectorAll('[data-field]')) {
+      if (field.type === 'checkbox') field.checked = false;
+      else if (field.nodeName !== 'SELECT') field.value = '';
+    }
+    run();
+  }
+  for (const name of ['input', 'change']) {
+    root.querySelector('.maker').addEventListener(name, run);
+  }
+  $('clear').addEventListener('click', clearFields);
+  // Sem isso, o navegador poderia manter os dados em cache ao sair da página e voltar.
+  addEventListener('pagehide', () => {
+    reading++;
+    $('read').value = '';
+    $('read-row').hidden = true;
+    show('read-status', '');
+    clearFields();
+  });
+  clearFields();
+</script>
+
+<style is:global>
+  #qr-code section { margin-top: 2.25rem; }
+  #qr-code h2 { margin: 0 0 0.75rem; font-size: 1.15rem; font-weight: 600; }
+  #qr-code .maker { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1.5rem; }
+  #qr-code [data-type] { margin-top: 1rem; }
+  #qr-code [data-type] > input[type='text'], #qr-code [data-type] > select { margin-bottom: 0.75rem; }
+  #qr-code .options { margin: 1.25rem 0 0; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); }
+  #qr-code .toggle { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; }
+  #qr-code input[type='checkbox'] { width: 1.05rem; height: 1.05rem; margin: 0; accent-color: var(--accent); }
+  #qr-code input[type='color'] { width: 100%; height: 2.6rem; padding: 0.2rem; background: var(--surface); border: 1px solid var(--faint); border-radius: 6px; cursor: pointer; }
+  #qr-code-view { display: grid; place-items: center; width: 100%; max-width: 24rem; aspect-ratio: 1; background: var(--surface); border: 1px solid var(--faint); border-radius: 6px; overflow: hidden; }
+  #qr-code-view svg { display: block; width: 100%; height: 100%; }
+  #qr-code .status { margin-top: 0.75rem; }
+</style>

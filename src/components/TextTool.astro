@@ -1,0 +1,93 @@
+---
+// Página padrão das ferramentas que transformam um texto em outro: opções, entrada e resultado.
+// O comportamento está em src/text-tool.js. Os slots "options", "output" e "actions" recebem controles próprios.
+//
+// fields: opções da ferramenta, na ordem de exibição.
+//   { id, label, options: [[valor, texto]], value }  lista
+//   { id, label, type: 'number', min, max, value }   número
+//   { id, label, type: 'checkbox' }                  caixa de seleção
+//   when: { outroCampo: [valores] }                  só aparece se o outro campo tiver um desses valores
+// inputWhen: mesma regra de when, para a entrada e o botão de limpar.
+import { T } from '../i18n.js';
+
+const { lang, tool, fields = [], note, wrap = false, inputLabel, inputWhen } = Astro.props;
+const { noscript, tools, textTool } = T[lang];
+const t = tools[tool];
+const messages = { ...textTool.messages, ...t.messages };
+// Desliga o preenchimento e o corretor, que em alguns navegadores envia o texto a um servidor.
+const isolated = { autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', translate: 'no' };
+---
+
+<h1>{t.name}</h1>
+<p class="muted">{t.description}</p>
+{note && <p class="muted small">{note}</p>}
+<noscript><p>{noscript}</p></noscript>
+
+<div id={tool} class="text-tool" data-messages={JSON.stringify(messages)}>
+  {fields.length > 0 && <div class="options">
+    {fields.map(({ id, label, type, options, when, value, ...attributes }) => {
+      const field = { id: `${tool}-${id}`, 'data-option': id, autocomplete: 'off' };
+      return (
+        <div data-when={when && JSON.stringify(when)} class:list={{ check: type === 'checkbox' }}>
+          <label class="title" for={field.id}>{label}</label>
+          {options ? (
+            <select {...field}>
+              {options.map(([option, text]) => <option value={option} selected={option === value}>{text}</option>)}
+            </select>
+          ) : (
+            <input type={type} value={value} {...field} {...attributes} />
+          )}
+        </div>
+      );
+    })}
+  </div>}
+  <slot name="options" />
+
+  <div class="panes">
+    <div data-when={inputWhen && JSON.stringify(inputWhen)}>
+      <label class="title" for={`${tool}-input`}>{inputLabel ?? textTool.input}</label>
+      <textarea id={`${tool}-input`} rows="16" wrap={wrap ? 'soft' : 'off'} {...isolated}></textarea>
+    </div>
+    <div>
+      <label class="title" for={`${tool}-output`}>{textTool.output}</label>
+      <textarea id={`${tool}-output`} rows="16" wrap={wrap ? 'soft' : 'off'} readonly {...isolated}></textarea>
+      <slot name="output" />
+    </div>
+  </div>
+
+  <div class="actions">
+    <button type="button" id={`${tool}-copy`} class="primary">{textTool.copy}</button>
+    <slot name="actions" />
+    <button type="button" id={`${tool}-clear`} data-when={inputWhen && JSON.stringify(inputWhen)}>{textTool.clear}</button>
+  </div>
+  <p id={`${tool}-status`} class="status" role="status"></p>
+  <p class="muted small">{textTool.memory}</p>
+</div>
+
+<style is:global>
+  .small { font-size: 0.92rem; }
+  .text-tool .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 1rem; align-items: end; margin: 2rem 0 1.25rem; }
+  .text-tool .options > div { max-width: 22rem; }
+  .text-tool .title { display: block; margin-bottom: 0.4rem; font-size: 0.85rem; color: var(--muted); }
+  .text-tool :where(select, textarea, button, input[type='number'], input[type='text']) {
+    font: inherit;
+    color: var(--fg);
+    background: var(--surface);
+    border: 1px solid var(--faint);
+    border-radius: 6px;
+  }
+  .text-tool :where(select, input[type='number'], input[type='text']) { width: 100%; height: 2.6rem; padding: 0 0.6rem; }
+  .text-tool .check { display: flex; flex-direction: row-reverse; justify-content: flex-end; align-items: center; gap: 0.5rem; min-height: 2.6rem; }
+  .text-tool .check .title { margin: 0; font-size: 1rem; color: var(--fg); cursor: pointer; }
+  .text-tool .check input { flex: none; width: 1.05rem; height: 1.05rem; margin: 0; accent-color: var(--accent); }
+  .text-tool .panes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; }
+  .text-tool textarea { display: block; width: 100%; padding: 0.8rem 0.9rem; font: 0.88rem/1.55 var(--mono); resize: vertical; }
+  .text-tool textarea[wrap='off'] { white-space: pre; }
+  .text-tool textarea[wrap='soft'] { overflow-wrap: anywhere; }
+  .text-tool .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 1rem 0; }
+  .text-tool button { padding: 0.55rem 1.1rem; cursor: pointer; }
+  .text-tool button:hover { border-color: var(--accent); }
+  .text-tool .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .text-tool .status { min-height: 1.7em; margin: 0 0 0.75rem; overflow-wrap: anywhere; white-space: pre-line; }
+  .text-tool .status[data-level='bad'] { color: light-dark(#b42318, #ff8f85); }
+</style>

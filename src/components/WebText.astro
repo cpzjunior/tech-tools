@@ -1,0 +1,126 @@
+---
+import TextTool from './TextTool.astro';
+import { T } from '../i18n.js';
+
+const { lang } = Astro.props;
+const t = T[lang].tools['web-text'];
+const fields = [
+  { id: 'from', label: t.from, options: [['markdown', 'Markdown'], ['html', 'HTML'], ['rich', t.richInput], ['plain', t.plain]] },
+  { id: 'to', label: t.to, options: [['rich', t.rich], ['html', 'HTML'], ['markdown', 'Markdown'], ['plain', t.plain]] },
+  { id: 'simple', label: t.simple, type: 'checkbox' },
+];
+---
+
+<TextTool lang={lang} tool="web-text" fields={fields} note={t.note} wrap>
+  <div slot="output" id="web-text-preview" role="region" aria-label={t.preview} tabindex="0"></div>
+</TextTool>
+
+<script>
+  import DOMPurify from 'dompurify';
+  import { setupTextTool } from '../text-tool.js';
+  import { FormatError } from '../tools/json.js';
+  import {
+    MAX_LENGTH,
+    elementToHtml,
+    elementToMarkdown,
+    elementToPlain,
+    markdownToHtml,
+    normalizePasted,
+    plainToHtml,
+    simplify,
+  } from '../tools/web-text.js';
+
+  // Só estrutura e conteúdo: sem scripts, estilos, formulários, molduras ou eventos.
+  const RULES = {
+    ALLOWED_TAGS: (
+      'a abbr address article aside b blockquote br caption cite code dd del details div dl dt em figcaption figure footer ' +
+      'h1 h2 h3 h4 h5 h6 header hr i img input ins kbd li main mark nav ol p pre q s samp section small strong sub summary ' +
+      'sup table tbody td tfoot th thead time tr u ul var #text'
+    ).split(' '),
+    ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'colspan', 'rowspan', 'start', 'type', 'checked', 'disabled', 'lang', 'dir', 'class'],
+    ALLOW_DATA_ATTR: false,
+    ALLOW_ARIA_ATTR: false,
+  };
+  DOMPurify.addHook('uponSanitizeAttribute', (_, data) => {
+    // A única classe mantida é a que indica a linguagem de um bloco de código.
+    if (data.attrName === 'class') data.keepAttr = /^language-[\w+#-]+$/.test(data.attrValue);
+  });
+  DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+    if (node.nodeName === 'INPUT' && node.getAttribute('type') !== 'checkbox') node.remove();
+  });
+  const parseHtml = (html) => new DOMParser().parseFromString(html, 'text/html').body;
+  const clean = (html) => parseHtml(DOMPurify.sanitize(html, RULES));
+
+  const preview = document.getElementById('web-text-preview');
+  const output = document.getElementById('web-text-output');
+  const from = document.getElementById('web-text-from');
+
+  function show(body) {
+    const copy = body.cloneNode(true);
+    // Imagens externas não são carregadas: avisariam ao site de origem. Elas continuam no conteúdo copiado.
+    for (const image of copy.querySelectorAll('img')) {
+      const label = document.createElement('em');
+      label.textContent = `[🖼 ${image.getAttribute('alt') || image.getAttribute('src') || ''}]`;
+      image.replaceWith(label);
+    }
+    for (const link of copy.querySelectorAll('a[href]')) {
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+    }
+    preview.replaceChildren(...copy.childNodes);
+  }
+
+  const tool = setupTextTool('web-text', (text, options) => {
+    const rich = options.to === 'rich';
+    preview.replaceChildren();
+    preview.hidden = !rich;
+    output.hidden = rich;
+    if (text.length > MAX_LENGTH) throw new FormatError('tooLong');
+    if (!text.trim()) return { output: '' };
+
+    const read = { markdown: markdownToHtml, plain: plainToHtml }[options.from] ?? ((html) => html);
+    const body = clean(read(text));
+    if (options.simple) simplify(body);
+    if (options.to === 'markdown') return { output: elementToMarkdown(body) };
+    if (options.to === 'plain') return { output: elementToPlain(body) };
+    const html = elementToHtml(body);
+    if (!rich) return { output: html };
+    show(body);
+    return { output: elementToPlain(body), html };
+  });
+
+  // Texto formatado entra como HTML limpo, que pode ser conferido e editado.
+  tool.input.addEventListener('paste', (event) => {
+    const html = from.value === 'rich' && event.clipboardData.getData('text/html');
+    if (!html) return;
+    event.preventDefault();
+    const text = elementToHtml(clean(normalizePasted(parseHtml(html)).innerHTML));
+    const { input } = tool;
+    input.setRangeText(text, input.selectionStart, input.selectionEnd, 'end');
+    input.dispatchEvent(new Event('input'));
+  });
+</script>
+
+<style is:global>
+  #web-text-preview {
+    height: 25.6rem;
+    overflow: auto;
+    padding: 0.8rem 1rem;
+    background: var(--surface);
+    border: 1px solid var(--faint);
+    border-radius: 6px;
+    overflow-wrap: anywhere;
+    font-size: 1rem;
+    line-height: 1.6;
+  }
+  #web-text-preview > :first-child { margin-top: 0; }
+  #web-text-preview :is(h1, h2, h3, h4, h5, h6) { margin: 1.2rem 0 0.5rem; line-height: 1.3; font-size: 1.05rem; }
+  #web-text-preview h1 { font-size: 1.5rem; }
+  #web-text-preview h2 { font-size: 1.25rem; }
+  #web-text-preview :is(ul, ol) { margin: 0 0 1rem; padding-left: 1.4rem; }
+  #web-text-preview blockquote { margin: 0 0 1rem; padding-left: 1rem; border-left: 3px solid var(--muted); color: var(--muted); }
+  #web-text-preview :is(pre, code) { font-family: var(--mono); font-size: 0.88em; }
+  #web-text-preview pre { overflow: auto; padding: 0.7rem 0.9rem; background: var(--bg); border-radius: 6px; }
+  #web-text-preview table { border-collapse: collapse; margin-bottom: 1rem; }
+  #web-text-preview :is(th, td) { padding: 0.3rem 0.6rem; border: 1px solid var(--faint); text-align: left; }
+</style>

@@ -1,0 +1,53 @@
+---
+import TextTool from './TextTool.astro';
+import { T } from '../i18n.js';
+import { MAX_COUNT } from '../tools/test-data.js';
+
+const { lang } = Astro.props;
+const t = T[lang].tools['test-data'];
+const generate = { kind: ['person', 'company'] };
+const company = { kind: ['company'] };
+const fields = [
+  { id: 'kind', label: t.kind, options: [['person', t.person], ['company', t.company], ['check', t.check]] },
+  { id: 'alphanumeric', label: t.cnpj, options: [['false', t.numeric], ['true', t.alphanumeric]], when: company },
+  { id: 'branch', label: t.unit, options: [['9999', t.branch], ['0001', t.headquarters]], when: company },
+  { id: 'format', label: t.format, options: [['text', t.text], ['csv', 'CSV'], ['json', 'JSON']], when: generate },
+  { id: 'count', label: t.count, type: 'number', min: 1, max: MAX_COUNT, value: 1, when: generate },
+  { id: 'punctuation', label: t.punctuation, type: 'checkbox', checked: true, when: generate },
+];
+---
+
+<TextTool lang={lang} tool="test-data" fields={fields} note={t.warning} inputLabel={t.input} inputWhen={{ kind: ['check'] }}>
+  <button slot="actions" type="button" id="test-data-again" data-when={JSON.stringify(generate)}>{t.again}</button>
+</TextTool>
+
+<script>
+  import { fill, setupTextTool } from '../text-tool.js';
+  import { checkDocuments, generateRecords, printRecords } from '../tools/test-data.js';
+
+  let cached = { key: '', records: [] };
+
+  const describe = ({ text, type, status, expected }, messages) =>
+    `${status === 'ok' ? '✓' : '✕'} ${[text, type, fill(messages[status], { expected })].filter(Boolean).join(' · ')}`;
+
+  const tool = setupTextTool('test-data', (text, { kind, alphanumeric, branch, count, format, punctuation }, messages) => {
+    if (kind === 'check') {
+      const results = checkDocuments(text);
+      const correct = results.filter(({ status }) => status === 'ok').length;
+      return {
+        output: results.map((result) => describe(result, messages)).join('\n'),
+        status: results.length ? fill(messages.summary, { correct, wrong: results.length - correct }) : '',
+      };
+    }
+    // Mudar o formato não troca os dados: só o tipo, a quantidade ou o botão geram outros.
+    const options = { kind, alphanumeric: alphanumeric === 'true', branch, count };
+    const key = JSON.stringify(options);
+    if (cached.key !== key) cached = { key, records: generateRecords(options) };
+    return { output: printRecords(cached.records, { format, punctuation }) };
+  });
+
+  tool.$('again').addEventListener('click', () => {
+    cached.key = '';
+    tool.run();
+  });
+</script>

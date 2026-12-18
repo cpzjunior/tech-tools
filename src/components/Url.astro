@@ -1,0 +1,35 @@
+---
+import TextTool from './TextTool.astro';
+import { T } from '../i18n.js';
+
+const { lang } = Astro.props;
+const t = T[lang].tools.url;
+const slug = { mode: ['slug'] };
+const fields = [
+  { id: 'mode', label: t.mode, options: [['slug', t.slug], ['part', t.part], ['whole', t.whole], ['decode', t.decode]] },
+  {
+    id: 'lang',
+    label: t.language,
+    value: lang,
+    options: [['en', 'English'], ['es', 'Español'], ['it', 'Italiano'], ['pt-BR', 'Português']],
+    when: slug,
+  },
+  { id: 'separator', label: t.separator, options: [['-', t.hyphen], ['_', t.underscore]], when: slug },
+  { id: 'maxLength', label: t.maxLength, type: 'number', min: 0, max: 500, value: 0, when: slug },
+  { id: 'dropShort', label: t.dropShort, type: 'checkbox', when: slug },
+  { id: 'plusAsSpace', label: t.plusAsSpace, type: 'checkbox', when: { mode: ['decode'] } },
+];
+---
+
+<TextTool lang={lang} tool="url" fields={fields} note={t.lines} />
+
+<script>
+  import { fill, setupTextTool } from '../text-tool.js';
+  import { convertUrl } from '../tools/url.js';
+
+  setupTextTool('url', (text, options, messages) => {
+    const { output, lossy } = convertUrl(text, { ...options, maxLength: Math.trunc(Number(options.maxLength)) || 0 });
+    const lines = lossy.length > 10 ? `${lossy.slice(0, 10).join(', ')}…` : lossy.join(', ');
+    return { output, status: lossy.length ? `⚠ ${fill(messages.lossy, { lines })}` : '' };
+  });
+</script>

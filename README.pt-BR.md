@@ -11,10 +11,18 @@ Sem rastreamento e sem envio de dados. Código aberto e fácil de adicionar ao s
 
 | Ferramenta | Descrição |
 |---|---|
+| [Codificador e decodificador Base64](https://cpzjunior.github.io/tech-tools/pt-br/base64/) | Codifica e decodifica textos e arquivos de até 10 MB, nas variantes padrão e para URL. |
+| [Conversor de datas e timestamps](https://cpzjunior.github.io/tech-tools/pt-br/dates/) | Converte timestamps Unix e datas em qualquer fuso, calcula diferenças e soma dias, dias úteis, meses ou anos. |
 | [Gerador de GUID](https://cpzjunior.github.io/tech-tools/pt-br/guid/) | GUIDs v4 (aleatórios) e v7 (ordenáveis por tempo), até 1.000 por vez, em diferentes formatos. |
 | [Formatador de JSON e YAML](https://cpzjunior.github.io/tech-tools/pt-br/json-yaml/) | Formata, valida e converte JSON e YAML, preservando números grandes e, no YAML, os comentários. |
 | [Decodificador de JWT](https://cpzjunior.github.io/tech-tools/pt-br/jwt/) | Lê o conteúdo de um JWT e verifica a assinatura (HS, RS, PS e ES, com SHA-256, 384 ou 512). |
+| [Gerador e leitor de QR Code](https://cpzjunior.github.io/tech-tools/pt-br/qr-code/) | Cria QR Codes de links, Wi-Fi e contatos, em PNG ou SVG, e lê QR Codes em imagens. |
+| [Testador de regex](https://cpzjunior.github.io/tech-tools/pt-br/regex/) | Destaca resultados e grupos, testa substituições, explica a expressão e interrompe as que travam. |
 | [Formatador de SQL](https://cpzjunior.github.io/tech-tools/pt-br/sql/) | Formata consultas de SQL Server, PostgreSQL, MySQL, SQLite e Oracle. |
+| [Gerador de dados de teste](https://cpzjunior.github.io/tech-tools/pt-br/test-data/) | Gera pessoas e empresas brasileiras fictícias com CPF e CNPJ, inclusive no formato alfanumérico, e confere os dígitos. |
+| [Ferramentas de texto e listas](https://cpzjunior.github.io/tech-tools/pt-br/text/) | Combina operações para limpar, ordenar, separar, juntar, converter e comparar textos e listas. |
+| [Gerador e codificador de URL](https://cpzjunior.github.io/tech-tools/pt-br/url/) | Transforma títulos em URLs e codifica ou decodifica endereços. |
+| [Conversor de texto para web](https://cpzjunior.github.io/tech-tools/pt-br/web-text/) | Converte entre Markdown, HTML, texto formatado e texto puro, com uma versão simplificada para Medium e Substack. |
 
 A interface está disponível em inglês, espanhol, italiano e português do Brasil.
 
@@ -22,9 +30,9 @@ A interface está disponível em inglês, espanhol, italiano e português do Bra
 
 - Todo o processamento acontece no navegador. Não há servidor, analytics nem cookies.
 - Uma [Content Security Policy](src/layouts/Base.astro) com `connect-src 'none'` bloqueia requisições de rede feitas pelos scripts da página, e só scripts do próprio site podem rodar.
-- Nada é armazenado: o que você digita fica na memória da página, nunca em cookies, no armazenamento do navegador ou no endereço. As páginas de JWT, de JSON e YAML e de SQL descartam o conteúdo quando você sai.
+- Nada é armazenado: o que você digita fica na memória da página, nunca em cookies, no armazenamento do navegador ou no endereço. As páginas que recebem textos ou arquivos os descartam quando você sai.
 - Os valores aleatórios vêm de `crypto.getRandomValues`, e as assinaturas são verificadas com a Web Crypto API.
-- Há três dependências diretas: o [Astro](https://astro.build) gera o site, e [yaml](https://github.com/eemeli/yaml) e [sql-formatter](https://github.com/sql-formatter-org/sql-formatter) rodam só nas páginas que as usam.
+- O [Astro](https://astro.build) gera o site. Estas bibliotecas rodam só nas páginas que as usam: [yaml](https://github.com/eemeli/yaml), [sql-formatter](https://github.com/sql-formatter-org/sql-formatter), [marked](https://github.com/markedjs/marked), [turndown](https://github.com/mixmark-io/turndown), [DOMPurify](https://github.com/cure53/DOMPurify), [qr](https://github.com/paulmillr/qr) e [regexpp](https://github.com/eslint-community/regexpp).
 
 O GitHub Pages hospeda o site e, como qualquer hospedagem, recebe dados comuns de acesso, como o endereço IP.
 
@@ -36,7 +44,7 @@ O GitHub Pages hospeda o site e, como qualquer hospedagem, recebe dados comuns d
 4. Em **Settings → Pages → Source**, escolha **GitHub Actions**.
 5. Faça push na `main` ou execute **Actions → Deploy → Run workflow**.
 
-Para usar só a lógica, copie o arquivo da ferramenta em [`src/tools/`](src/tools/). `guid.js` não tem dependências, `jwt.js` precisa de `json.js`, `json-yaml.js` precisa de `json.js` e do pacote `yaml`, e `sql.js` precisa de `json.js` e do pacote `sql-formatter`. Por exemplo:
+Para usar só a lógica, copie o arquivo da ferramenta em [`src/tools/`](src/tools/). `guid.js` não tem dependências, e os demais precisam de `json.js` ou dos pacotes que importam no início do arquivo. Por exemplo:
 
 ```js
 import { generateGuids, formatGuid } from './guid.js';
@@ -62,6 +70,7 @@ npm run build    # saída em dist/
 | `src/config.js` | Endereço, autoria, links e cores. |
 | `src/i18n.js` | Idiomas, rotas e todos os textos da interface. |
 | `src/tools/` | Lógica de cada ferramenta, independente da página, e a lista de ferramentas publicadas. |
+| `src/text-tool.js` | Comportamento comum das páginas que transformam um texto em outro, criadas com `TextTool.astro`. |
 | `src/components/` | Página inicial e a interface de cada ferramenta. |
 | `src/layouts/Base.astro` | HTML base, metadados, política de segurança e estilos globais. |
 | `src/pages/` | Rotas das páginas e a folha de estilo com as cores configuradas. |

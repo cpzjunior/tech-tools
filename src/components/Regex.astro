@@ -1,0 +1,247 @@
+---
+import { T } from '../i18n.js';
+import { FLAGS } from '../tools/regex.js';
+
+const { lang } = Astro.props;
+const { noscript, textTool, tools } = T[lang];
+const t = tools.regex;
+const isolated = { autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', translate: 'no' };
+---
+
+<h1>{t.name}</h1>
+<p class="muted">{t.description}</p>
+<p class="muted small">{t.note}</p>
+<noscript><p>{noscript}</p></noscript>
+
+<div id="regex" class="text-tool" data-messages={JSON.stringify(t.messages)}>
+  <label class="title" for="regex-pattern">{t.pattern}</label>
+  <input type="text" id="regex-pattern" class="mono" maxlength="5000" placeholder="(\d+)-(\w+)" {...isolated} />
+  <p id="regex-error" class="status" data-level="bad" role="status"></p>
+
+  <fieldset>
+    <legend class="title">{t.flags}</legend>
+    {FLAGS.map((flag) => (
+      <label><input type="checkbox" data-flag={flag} checked={flag === 'g'} autocomplete="off" /> <code>{flag}</code> {t.flagNames[flag]}</label>
+    ))}
+  </fieldset>
+
+  <label class="title" for="regex-text">{t.text}</label>
+  <textarea id="regex-text" rows="7" wrap="soft" {...isolated}></textarea>
+
+  <p id="regex-status" class="status" role="status"></p>
+  <pre id="regex-view" tabindex="0" aria-label={t.highlighted} hidden></pre>
+
+  <label class="toggle"><input type="checkbox" id="regex-replace" autocomplete="off" /> {t.replace}</label>
+  <div id="regex-replace-row" hidden>
+    <label class="title" for="regex-replacement">{t.replacement}</label>
+    <input type="text" id="regex-replacement" class="mono" maxlength="1000" placeholder="$2 $1" {...isolated} />
+    <label class="title" for="regex-output">{textTool.output}</label>
+    <textarea id="regex-output" rows="5" readonly {...isolated}></textarea>
+  </div>
+
+  <section id="regex-matches-section" hidden>
+    <h2>{t.matches}</h2>
+    <ol id="regex-matches"></ol>
+  </section>
+
+  <section id="regex-explain-section" hidden>
+    <h2>{t.explanation}</h2>
+    <ul id="regex-explain"></ul>
+  </section>
+
+  <div class="actions"><button type="button" id="regex-clear">{textTool.clear}</button></div>
+  <p class="muted small">{textTool.memory}</p>
+</div>
+
+<script>
+  import { fill } from '../text-tool.js';
+  import { checkPattern, explainRegex, hasForeignSyntax, splitByMatches } from '../tools/regex.js';
+
+  const TIMEOUT = 2000;
+  const LISTED = 100;
+
+  const $ = (id) => document.getElementById(`regex-${id}`);
+  const messages = JSON.parse(document.getElementById('regex').dataset.messages);
+  const numbers = new Intl.NumberFormat(document.documentElement.lang);
+  const flags = [...document.querySelectorAll('#regex [data-flag]')];
+  const [pattern, text, replace, replacement] = ['pattern', 'text', 'replace', 'replacement'].map($);
+  let worker = null;
+  let busy = false;
+  let timeout;
+  let timer;
+  let request = 0;
+
+  const create = (name, content = '', className = '') => {
+    const element = document.createElement(name);
+    element.textContent = content;
+    if (className) element.className = className;
+    return element;
+  };
+
+  function stopWorker() {
+    clearTimeout(timeout);
+    if (busy) {
+      worker.terminate();
+      worker = null;
+    }
+    busy = false;
+  }
+
+  function showStatus(message, bad = false) {
+    $('status').textContent = message;
+    $('status').dataset.level = bad ? 'bad' : '';
+  }
+
+  function showResult({ total, matches, output }) {
+    showStatus(
+      total ? fill(total > matches.length ? messages.foundMany : messages.found, { total: numbers.format(total), shown: numbers.format(matches.length) }) : messages.notFound
+    );
+    $('view').hidden = !total;
+    $('view').replaceChildren(
+      ...splitByMatches(text.value, matches).map(({ text: part, match }) => (match ? create('mark', part, match % 2 ? 'odd' : 'even') : document.createTextNode(part)))
+    );
+    $('output').value = output ?? '';
+    $('matches-section').hidden = !total;
+    $('matches').replaceChildren(
+      ...matches.slice(0, LISTED).map(({ index, text: found, groups }) => {
+        const item = create('li');
+        item.append(create('code', found || messages.empty), create('span', fill(messages.position, { index: numbers.format(index) }), 'muted'));
+        if (groups.length) {
+          const list = create('ul');
+          groups.forEach((group, i) => {
+            const row = create('li');
+            row.append(create('span', `${group.name ?? i + 1}: `, 'muted'), group.text === null ? create('span', messages.unused, 'muted') : create('code', group.text || messages.empty));
+            list.append(row);
+          });
+          item.append(list);
+        }
+        return item;
+      })
+    );
+  }
+
+  function describe(node) {
+    let sentence = fill(messages.explain[node.code], {
+      ...node.values,
+      items: node.items?.map((item) => describe(item)).join(', '),
+    });
+    if (node.repeat) {
+      sentence += `, ${fill(messages.repeat[node.repeat.code], node.repeat)}`;
+      if (node.repeat.lazy) sentence += ` ${messages.repeat.lazy}`;
+    }
+    return sentence;
+  }
+  const explainList = (nodes) =>
+    nodes.map((node) => {
+      const item = create('li');
+      item.append(create('code', node.raw || messages.empty), create('span', describe(node)));
+      if (node.children?.length) {
+        const list = create('ul');
+        list.append(...explainList(node.children));
+        item.append(list);
+      }
+      return item;
+    });
+
+  function run() {
+    clearTimeout(timer);
+    stopWorker();
+    const current = ++request;
+    const source = pattern.value;
+    const active = flags.filter((flag) => flag.checked).map((flag) => flag.dataset.flag).join('');
+    $('replace-row').hidden = !replace.checked;
+    $('error').textContent = '';
+    $('output').value = '';
+    $('view').replaceChildren();
+    $('matches').replaceChildren();
+    $('explain').replaceChildren();
+    for (const id of ['view', 'matches-section', 'explain-section']) $(id).hidden = true;
+    showStatus('');
+    if (!source) return;
+
+    try {
+      checkPattern(source, active);
+    } catch (error) {
+      const place = error.column ? ` ${fill(messages.column, error)}` : '';
+      $('error').textContent = `✕ ${messages[error.code]}${place}`;
+      return;
+    }
+    if (hasForeignSyntax(source)) $('error').textContent = `⚠ ${messages.otherMeaning}`;
+    $('explain-section').hidden = false;
+    $('explain').replaceChildren(...explainList(explainRegex(source, active)));
+    if (!text.value) return;
+
+    worker ??= new Worker(new URL('../regex-worker.js', import.meta.url), { type: 'module' });
+    busy = true;
+    worker.onmessage = ({ data }) => {
+      if (data.id !== current) return;
+      clearTimeout(timeout);
+      busy = false;
+      if (data.error) showStatus(`✕ ${messages[data.error.code] ?? messages.pattern}`, true);
+      else showResult(data.result);
+    };
+    worker.onerror = () => {
+      stopWorker();
+      showStatus(`✕ ${messages.slow}`, true);
+    };
+    timeout = setTimeout(() => {
+      stopWorker();
+      showStatus(`✕ ${messages.slow}`, true);
+    }, TIMEOUT);
+    worker.postMessage({ id: current, pattern: source, flags: active, text: text.value, replacement: replace.checked ? replacement.value : null });
+  }
+
+  function clear() {
+    for (const field of [pattern, text, replacement]) field.value = '';
+    run();
+  }
+
+  const runSoon = () => {
+    clearTimeout(timer);
+    timer = setTimeout(run, 150);
+  };
+  for (const field of [pattern, text, replacement]) field.addEventListener('input', runSoon);
+  for (const box of [...flags, replace]) box.addEventListener('change', run);
+  $('clear').addEventListener('click', () => {
+    clear();
+    pattern.focus();
+  });
+  addEventListener('pagehide', clear);
+  clear();
+</script>
+
+<style is:global>
+  #regex { margin-top: 2rem; }
+  #regex .mono { font-family: var(--mono); font-size: 1rem; }
+  #regex #regex-error { margin: 0.4rem 0 0.75rem; }
+  #regex fieldset { display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; margin: 0 0 1.25rem; padding: 0; border: 0; }
+  #regex :is(fieldset label, .toggle) { display: inline-flex; align-items: center; gap: 0.45rem; cursor: pointer; font-size: 0.95rem; }
+  #regex input[type='checkbox'] { width: 1.05rem; height: 1.05rem; margin: 0; accent-color: var(--accent); }
+  #regex code { font-family: var(--mono); font-size: 0.9em; overflow-wrap: anywhere; white-space: pre-wrap; }
+  #regex #regex-status { margin: 0.75rem 0 0.5rem; }
+  #regex pre {
+    max-height: 22rem;
+    overflow: auto;
+    margin: 0 0 1.25rem;
+    padding: 0.8rem 0.9rem;
+    font: 0.88rem/1.7 var(--mono);
+    background: var(--surface);
+    border: 1px solid var(--faint);
+    border-radius: 6px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  #regex mark { padding: 0.1em 0; border-radius: 3px; color: var(--on-accent); background: var(--accent); }
+  #regex mark.even { background: light-dark(#e0a63a, #f0c674); color: #141416; }
+  #regex mark:empty { padding: 0.1em 1px; }
+  #regex #regex-replace-row { margin-top: 0.75rem; }
+  #regex #regex-replace-row textarea { margin-bottom: 0.5rem; }
+  #regex #regex-replacement { margin-bottom: 1rem; }
+  #regex h2 { margin: 1.75rem 0 0.5rem; font-size: 1.15rem; font-weight: 600; }
+  #regex #regex-matches { max-height: 24rem; overflow: auto; padding-left: 2.6rem; }
+  #regex #regex-explain { padding-left: 0; list-style: none; }
+  #regex ul ul, #regex ol ul { margin: 0; padding-left: 1.4rem; list-style: none; }
+  #regex #regex-explain li { padding: 0.2rem 0; }
+  #regex #regex-explain ul { border-left: 1px solid var(--faint); }
+  #regex :is(#regex-explain, #regex-matches) li > code { margin-right: 0.75rem; padding: 0.1rem 0.4rem; background: var(--surface); border-radius: 4px; }
+</style>

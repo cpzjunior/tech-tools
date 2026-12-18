@@ -1,0 +1,95 @@
+---
+import TextTool from './TextTool.astro';
+import { T } from '../i18n.js';
+
+const { lang } = Astro.props;
+const t = T[lang].tools.base64;
+const fields = [
+  { id: 'mode', label: t.mode, options: [['encode', t.encode], ['decode', t.decode]] },
+  {
+    id: 'variant',
+    label: t.variant,
+    options: [['standard', t.standard], ['url', t.url], ['urlNoPadding', t.urlNoPadding]],
+    when: { mode: ['encode'] },
+  },
+];
+---
+
+<TextTool lang={lang} tool="base64" fields={fields} note={t.notEncryption} wrap>
+  <Fragment slot="actions">
+    <button type="button" id="base64-download">{t.download}</button>
+    <button type="button" id="base64-choose">{t.choose}</button>
+    <input type="file" id="base64-file" aria-label={t.choose} autocomplete="off" hidden />
+  </Fragment>
+</TextTool>
+
+<script>
+  import { fill, setupTextTool } from '../text-tool.js';
+  import { MAX_BYTES, bytesToText, decodeBase64, encodeBase64, guessExtension } from '../tools/base64.js';
+
+  const picker = document.getElementById('base64-file');
+  const mode = document.getElementById('base64-mode');
+  const numbers = new Intl.NumberFormat(document.documentElement.lang);
+  let file = null; // { name, bytes } do arquivo escolhido
+  let content = null; // { data, extension } do que o botão de baixar entrega
+  let selection = 0;
+
+  const forgetFile = () => {
+    selection++; // descarta uma leitura em andamento
+    file = null;
+    picker.value = '';
+  };
+
+  const tool = setupTextTool(
+    'base64',
+    (text, options, messages) => {
+      content = null;
+      if (options.mode === 'encode') {
+        const output = encodeBase64(file?.bytes ?? text, options.variant);
+        if (output) content = { data: output, extension: 'txt' };
+        return { output, status: file && fill(messages.file, { name: file.name, size: numbers.format(file.bytes.length) }) };
+      }
+      const bytes = decodeBase64(text);
+      if (bytes.length) content = { data: bytes, extension: guessExtension(bytes) };
+      return { output: bytesToText(bytes) };
+    },
+    { onInput: forgetFile, onClear: forgetFile }
+  );
+
+  mode.addEventListener('change', () => {
+    if (!file) return;
+    forgetFile();
+    tool.run();
+  });
+
+  tool.$('choose').addEventListener('click', () => picker.click());
+  picker.addEventListener('change', async () => {
+    const [chosen] = picker.files;
+    if (!chosen) return;
+    tool.input.value = '';
+    forgetFile();
+    mode.value = 'encode';
+    tool.run();
+    if (chosen.size > MAX_BYTES) return tool.showError({ code: 'tooLong' });
+    const current = selection;
+    try {
+      const bytes = new Uint8Array(await chosen.arrayBuffer());
+      if (current !== selection) return;
+      file = { name: chosen.name, bytes };
+      tool.run();
+    } catch {
+      if (current === selection) tool.showError({ code: 'unreadable' });
+    }
+  });
+
+  // O conteúdo decodificado só é oferecido para baixar: nunca é aberto nem exibido como página.
+  tool.$('download').addEventListener('click', () => {
+    tool.run();
+    if (!content) return;
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([content.data], { type: 'application/octet-stream' }));
+    link.download = `base64.${content.extension}`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+  });
+</script>

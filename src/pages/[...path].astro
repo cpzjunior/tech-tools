@@ -2,10 +2,18 @@
 // Uma única rota gera a página inicial e todas as ferramentas, nos 4 idiomas.
 import Base from '../layouts/Base.astro';
 import Home from '../components/Home.astro';
+import Base64 from '../components/Base64.astro';
+import Dates from '../components/Dates.astro';
 import Guid from '../components/Guid.astro';
 import JsonYaml from '../components/JsonYaml.astro';
 import Jwt from '../components/Jwt.astro';
+import QrCode from '../components/QrCode.astro';
+import Regex from '../components/Regex.astro';
 import Sql from '../components/Sql.astro';
+import TestData from '../components/TestData.astro';
+import Text from '../components/Text.astro';
+import Url from '../components/Url.astro';
+import WebText from '../components/WebText.astro';
 import { CONFIG } from '../config.js';
 import { LANGS, T, routePath } from '../i18n.js';
 import { TOOLS } from '../tools/index.js';
@@ -27,8 +35,16 @@ const description = tool ? `${t.tools[tool].description} ${t.privacy}` : t.intro
 
 <Base lang={lang} tool={tool} title={title} description={description}>
   {!tool && <Home lang={lang} />}
+  {tool === 'base64' && <Base64 lang={lang} />}
+  {tool === 'dates' && <Dates lang={lang} />}
   {tool === 'guid' && <Guid lang={lang} />}
   {tool === 'json-yaml' && <JsonYaml lang={lang} />}
   {tool === 'jwt' && <Jwt lang={lang} />}
+  {tool === 'qr-code' && <QrCode lang={lang} />}
+  {tool === 'regex' && <Regex lang={lang} />}
   {tool === 'sql' && <Sql lang={lang} />}
+  {tool === 'test-data' && <TestData lang={lang} />}
+  {tool === 'text' && <Text lang={lang} />}
+  {tool === 'url' && <Url lang={lang} />}
+  {tool === 'web-text' && <WebText lang={lang} />}
 </Base>

@@ -1,0 +1,207 @@
+---
+import { T } from '../i18n.js';
+
+const { lang } = Astro.props;
+const { noscript, tools } = T[lang];
+const t = tools.dates;
+const ROWS = ['local', 'relative', 'isoLocal', 'isoUtc', 's', 'ms', 'us', 'ns', 'http', 'ticks', 'week', 'dayOfYear'];
+const off = { autocomplete: 'off' };
+---
+
+<h1>{t.name}</h1>
+<p class="muted">{t.description}</p>
+<noscript><p>{noscript}</p></noscript>
+
+<div id="dates" class="text-tool" data-messages={JSON.stringify(t.messages)}>
+  <section>
+    <h2>{t.convert}</h2>
+    <label class="title" for="dates-input">{t.input}</label>
+    <div class="line">
+      <input type="text" id="dates-input" maxlength="200" placeholder="1700000000 · 2026-12-18T10:00-03:00" spellcheck="false" {...off} />
+      <button type="button" id="dates-now">{t.now}</button>
+    </div>
+    <div class="options">
+      <div>
+        <label class="title" for="dates-zone">{t.zone}</label>
+        <select id="dates-zone" {...off}><option value="UTC">UTC</option></select>
+      </div>
+      <div>
+        <label class="title" for="dates-unit">{t.unit}</label>
+        <select id="dates-unit" {...off}>
+          {['auto', 's', 'ms', 'us', 'ns'].map((unit) => <option value={unit}>{t.units[unit]}</option>)}
+        </select>
+      </div>
+      <div>
+        <label class="title" for="dates-order">{t.order}</label>
+        <select id="dates-order" {...off}>
+          <option value="day">{t.dayFirst}</option>
+          <option value="month" selected={lang === 'en'}>{t.monthFirst}</option>
+        </select>
+      </div>
+    </div>
+    <p id="dates-status" class="status" role="status"></p>
+    <dl id="dates-result" hidden>
+      {ROWS.map((row) => (
+        <div data-row={row}>
+          <dt>{t.rows[row]}</dt>
+          <dd></dd>
+          <button type="button" aria-label={`${t.copy}: ${t.rows[row]}`}>{t.copy}</button>
+        </div>
+      ))}
+    </dl>
+  </section>
+
+  <section>
+    <h2>{t.difference}</h2>
+    <div class="options">
+      <div><label class="title" for="dates-from">{t.from}</label><input type="date" id="dates-from" min="0001-01-01" max="9999-12-31" {...off} /></div>
+      <div><label class="title" for="dates-to">{t.to}</label><input type="date" id="dates-to" min="0001-01-01" max="9999-12-31" {...off} /></div>
+      <div class="check"><label class="title" for="dates-both">{t.includeBoth}</label><input type="checkbox" id="dates-both" {...off} /></div>
+    </div>
+    <p id="dates-difference" class="answer" role="status"></p>
+  </section>
+
+  <section>
+    <h2>{t.add}</h2>
+    <div class="options">
+      <div><label class="title" for="dates-start">{t.from}</label><input type="date" id="dates-start" min="0001-01-01" max="9999-12-31" {...off} /></div>
+      <div><label class="title" for="dates-amount">{t.amount}</label><input type="number" id="dates-amount" value="30" step="1" {...off} /></div>
+      <div>
+        <label class="title" for="dates-period">{t.period}</label>
+        <select id="dates-period" {...off}>
+          {['days', 'business', 'weeks', 'months', 'years'].map((period) => <option value={period}>{t.periods[period]}</option>)}
+        </select>
+      </div>
+    </div>
+    <p id="dates-sum" class="answer" role="status"></p>
+  </section>
+  <p class="muted small">{t.holidays}</p>
+</div>
+
+<script>
+  import { fill } from '../text-tool.js';
+  import { addToDate, describeInstant, diffDates, parseDay, parseInstant } from '../tools/dates.js';
+
+  const $ = (id) => document.getElementById(`dates-${id}`);
+  const messages = JSON.parse(document.getElementById('dates').dataset.messages);
+  const { lang } = document.documentElement;
+  const numbers = new Intl.NumberFormat(lang);
+  const fullDate = new Intl.DateTimeFormat(lang, { dateStyle: 'full', timeZone: 'UTC' });
+  const rows = new Map([...document.querySelectorAll('#dates [data-row]')].map((row) => [row.dataset.row, row]));
+
+  const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const zones = new Set([local, ...(Intl.supportedValuesOf?.('timeZone') ?? [])].filter((zone) => zone && zone !== 'UTC'));
+  $('zone').append(...[...zones].map((zone) => new Option(zone.replaceAll('_', ' '), zone)));
+
+  function showConversion() {
+    const status = $('status');
+    status.textContent = '';
+    status.dataset.level = '';
+    $('result').hidden = true;
+    const zone = $('zone').value;
+    try {
+      const read = parseInstant($('input').value, { zone, unit: $('unit').value, monthFirst: $('order').value === 'month' });
+      const values = describeInstant(read.ns, { zone, lang });
+      for (const [name, row] of rows) {
+        row.hidden = values[name] === null;
+        row.querySelector('dd').textContent = values[name] ?? '';
+      }
+      $('result').hidden = false;
+      status.textContent = [read.kind === 'date' ? messages.readDate : messages.readUnit[read.unit], messages[read.note]].filter(Boolean).join(' ');
+    } catch (error) {
+      if (error.code === 'empty') return;
+      status.textContent = `✕ ${messages[error.code] ?? messages.date}`;
+      status.dataset.level = 'bad';
+    }
+  }
+
+  function answer(id, calculate) {
+    const target = $(id);
+    target.dataset.level = '';
+    try {
+      target.textContent = calculate();
+    } catch (error) {
+      target.textContent = error.code === 'empty' ? '' : `✕ ${messages[error.code] ?? messages.date}`;
+      target.dataset.level = 'bad';
+    }
+  }
+
+  const showDifference = () =>
+    answer('difference', () => {
+      const diff = diffDates($('from').value, $('to').value, { includeBoth: $('both').checked });
+      return fill(messages.difference, Object.fromEntries(Object.entries(diff).map(([name, value]) => [name, numbers.format(value)])));
+    });
+  const showSum = () =>
+    answer('sum', () => {
+      if (!$('amount').value) return '';
+      const date = addToDate($('start').value, $('amount').value, $('period').value);
+      return `${date} · ${fullDate.format(parseDay(date) * 86_400_000)}`;
+    });
+
+  $('now').addEventListener('click', () => {
+    $('unit').value = 'auto';
+    $('input').value = String(Date.now());
+    showConversion();
+  });
+  $('input').addEventListener('input', showConversion);
+  for (const id of ['zone', 'unit', 'order']) $(id).addEventListener('change', showConversion);
+  for (const id of ['from', 'to', 'both']) $(id).addEventListener('input', showDifference);
+  for (const id of ['start', 'amount', 'period']) $(id).addEventListener('input', showSum);
+
+  for (const row of rows.values()) {
+    const button = row.querySelector('button');
+    const label = button.textContent;
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(row.querySelector('dd').textContent);
+        button.textContent = messages.copied;
+        setTimeout(() => (button.textContent = label), 1500);
+      } catch {
+        getSelection().selectAllChildren(row.querySelector('dd'));
+      }
+    });
+  }
+
+  // Ao voltar, o navegador poderia restaurar a página como estava.
+  function reset() {
+    const now = new Date();
+    const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
+    $('zone').value = zones.has(local) ? local : 'UTC';
+    for (const id of ['from', 'to', 'start']) $(id).value = today;
+    $('input').value = String(now.getTime());
+    showConversion();
+    showDifference();
+    showSum();
+  }
+  addEventListener('pagehide', reset);
+  reset();
+</script>
+
+<style is:global>
+  #dates section { margin-top: 2.25rem; }
+  #dates h2 { margin: 0 0 0.9rem; font-size: 1.15rem; font-weight: 600; }
+  #dates .options { margin: 1rem 0; }
+  #dates .line { display: flex; gap: 0.6rem; }
+  #dates .line button { padding: 0 1.1rem; white-space: nowrap; }
+  #dates input[type='date'] {
+    width: 100%;
+    height: 2.6rem;
+    padding: 0 0.6rem;
+    font: inherit;
+    color: var(--fg);
+    background: var(--surface);
+    border: 1px solid var(--faint);
+    border-radius: 6px;
+  }
+  #dates dl { margin: 0; }
+  #dates dl > div { display: grid; grid-template-columns: 13rem 1fr auto; align-items: center; gap: 0 1rem; padding: 0.4rem 0; border-top: 1px solid var(--faint); }
+  #dates dt { color: var(--muted); font-size: 0.92rem; }
+  #dates dd { margin: 0; font-family: var(--mono); font-size: 0.92rem; overflow-wrap: anywhere; }
+  #dates dl button { padding: 0.2rem 0.7rem; font-size: 0.85rem; }
+  #dates .answer { min-height: 1.7em; margin: 0; white-space: pre-line; }
+  #dates .answer[data-level='bad'] { color: light-dark(#b42318, #ff8f85); }
+  @media (max-width: 600px) {
+    #dates dl > div { grid-template-columns: 1fr auto; }
+    #dates dt { grid-column: 1 / -1; }
+  }
+</style>
