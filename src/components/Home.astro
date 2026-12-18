@@ -1,0 +1,25 @@
+---
+import { T, pageUrl } from '../i18n.js';
+import { TOOLS } from '../tools/index.js';
+
+const { lang } = Astro.props;
+const t = T[lang];
+---
+
+<h1>Tech Tools</h1>
+<p class="muted">{t.intro}</p>
+
+<ul>
+  {TOOLS.map((id) => (
+    <li>
+      <a href={pageUrl(lang, id)}>{t.tools[id].name}</a>
+      <span class="muted">{t.tools[id].description}</span>
+    </li>
+  ))}
+</ul>
+
+<style>
+  ul { list-style: none; padding: 0; margin: 2rem 0 0; }
+  li { padding: 1rem 0; border-top: 1px solid var(--faint); }
+  li a { display: block; font-size: 1.15rem; font-weight: 600; }
+</style>

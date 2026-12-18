@@ -1,0 +1,123 @@
+---
+import { CONFIG } from '../config.js';
+import { DEFAULT_LANG, LANGS, T, pageUrl, withBase } from '../i18n.js';
+
+const { lang, tool, title, description } = Astro.props;
+const t = T[lang];
+const absolute = (l) => new URL(pageUrl(l, tool), Astro.site).href;
+const back = tool
+  ? { href: pageUrl(lang), text: 'Tech Tools' }
+  : CONFIG.home && { href: CONFIG.home[lang], text: CONFIG.author };
+
+// connect-src 'none' impede que scripts da página façam requisições de rede.
+const csp = [
+  "default-src 'none'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "img-src 'self'",
+  "connect-src 'none'",
+  "form-action 'none'",
+  "base-uri 'none'",
+].join('; ');
+---
+
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    {/* Só no build: o servidor de desenvolvimento do Astro usa scripts embutidos e WebSocket. */}
+    {import.meta.env.PROD && <meta http-equiv="Content-Security-Policy" content={csp} />}
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta name="theme-color" content={CONFIG.colors.bg} />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="author" content={CONFIG.author} />
+    <link rel="canonical" href={absolute(lang)} />
+    {LANGS.map((l) => <link rel="alternate" hreflang={l} href={absolute(l)} />)}
+    <link rel="alternate" hreflang="x-default" href={absolute(DEFAULT_LANG)} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={absolute(lang)} />
+    <meta property="og:locale" content={lang.replace('-', '_')} />
+    <link rel="icon" href={withBase('favicon.svg')} type="image/svg+xml" />
+    <link rel="stylesheet" href={withBase('theme.css')} />
+  </head>
+  <body>
+    <header>
+      {back ? <a href={back.href}>← {back.text}</a> : <span />}
+      <nav aria-label="Language">
+        {LANGS.map((l, i) => (
+          <>
+            {i > 0 && <span class="sep">·</span>}
+            {l === lang ? (
+              <span class="current" aria-current="true">{l}</span>
+            ) : (
+              <a href={pageUrl(l, tool)} hreflang={l} lang={l}>{l}</a>
+            )}
+          </>
+        ))}
+      </nav>
+    </header>
+    <main>
+      <slot />
+      <p class="privacy">{t.privacy} <a href={CONFIG.repo}>{t.verify}</a>.</p>
+    </main>
+    <footer>
+      © {new Date().getFullYear()} {CONFIG.author} · {t.license} · <a href={CONFIG.repo}>{t.sourceCode}</a>
+    </footer>
+  </body>
+</html>
+
+<style is:global>
+  :root {
+    --max: 720px;
+    --gutter: clamp(1.25rem, 4vw, 3rem);
+    --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    --mono: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;
+  }
+  @media (min-width: 1024px) { :root { --max: 880px; } }
+  @media (min-width: 1440px) { :root { --max: 1040px; } }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { background: var(--bg); }
+  body {
+    margin: 0 auto;
+    max-width: calc(var(--max) + 2 * var(--gutter));
+    padding: clamp(1.5rem, 4vw, 3rem) var(--gutter) 4rem;
+    color: var(--fg);
+    font: 1.0625rem/1.7 var(--font);
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  h1 { font-size: 2rem; line-height: 1.25; font-weight: 650; letter-spacing: -0.01em; margin: 0 0 0.75rem; }
+  p { margin: 0 0 1rem; }
+  .muted { color: var(--muted); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+
+<style>
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    font-size: 0.9rem;
+    margin-bottom: 2rem;
+  }
+  nav { display: flex; gap: 0.4rem; color: var(--muted); }
+  .current { color: var(--fg); font-weight: 600; }
+  .sep { opacity: 0.5; }
+  .privacy { margin: 2.5rem 0 0; font-size: 0.92rem; color: var(--muted); }
+  footer {
+    margin-top: 3rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--faint);
+    font-size: 0.85rem;
+    color: var(--muted);
+    text-align: center;
+  }
+</style>

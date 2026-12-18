@@ -1,0 +1,121 @@
+---
+import { T } from '../i18n.js';
+import { MAX_COUNT } from '../tools/guid.js';
+
+const { lang } = Astro.props;
+const { noscript, tools } = T[lang];
+const t = tools.guid;
+---
+
+<h1>{t.name}</h1>
+<p class="muted">{t.description}</p>
+<noscript><p>{noscript}</p></noscript>
+
+<form id="guid-form" data-copied={t.copied} data-copy-failed={t.copyFailed}>
+  <div class="options">
+    <fieldset>
+      <legend>{t.version}</legend>
+      <label><input type="radio" name="version" value="4" checked autocomplete="off" /> {t.v4}</label>
+      <label><input type="radio" name="version" value="7" autocomplete="off" /> {t.v7}</label>
+    </fieldset>
+    <fieldset>
+      <legend>{t.format}</legend>
+      <label><input type="checkbox" name="uppercase" autocomplete="off" /> {t.uppercase}</label>
+      <label><input type="checkbox" name="noHyphens" autocomplete="off" /> {t.noHyphens}</label>
+      <label><input type="checkbox" name="braces" autocomplete="off" /> {t.braces}</label>
+    </fieldset>
+    <div>
+      <label class="title" for="guid-count">{t.count}</label>
+      <input id="guid-count" name="count" type="number" inputmode="numeric" min="1" max={MAX_COUNT} value="1" autocomplete="off" />
+    </div>
+  </div>
+
+  <p id="guid-v7-note" class="note" hidden>{t.v7Note}</p>
+
+  <div class="actions">
+    <button type="submit" class="primary">{t.generate}</button>
+    <button type="button" id="guid-copy">{t.copy}</button>
+    <span id="guid-status" class="muted" role="status"></span>
+  </div>
+
+  <textarea id="guid-output" rows="1" readonly aria-label={t.result} spellcheck="false" autocomplete="off"></textarea>
+</form>
+
+<script>
+  import { clampCount, formatGuid, generateGuids } from '../tools/guid.js';
+
+  const $ = (id) => document.getElementById(id);
+  const form = $('guid-form');
+  const output = $('guid-output');
+  const status = $('guid-status');
+  const { version, count, uppercase, noHyphens, braces } = form.elements;
+  let guids = [];
+
+  // Mudar o formato só redesenha a lista: os GUIDs continuam os mesmos.
+  function render() {
+    const options = { uppercase: uppercase.checked, hyphens: !noHyphens.checked, braces: braces.checked };
+    output.value = guids.map((g) => formatGuid(g, options)).join('\n');
+    output.rows = Math.min(guids.length, 16);
+    status.textContent = '';
+  }
+
+  function generate() {
+    count.value = clampCount(count.value);
+    $('guid-v7-note').hidden = version.value !== '7';
+    guids = generateGuids({ version: Number(version.value), count: count.value });
+    render();
+  }
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(output.value);
+      status.textContent = form.dataset.copied;
+    } catch {
+      output.select();
+      status.textContent = form.dataset.copyFailed;
+    }
+  }
+
+  form.noValidate = true; // valores fora da faixa são corrigidos, não recusados
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    generate();
+  });
+  form.addEventListener('change', (event) => {
+    if (event.target.type === 'checkbox') render();
+    else if (event.target !== output) generate();
+  });
+  $('guid-copy').addEventListener('click', copy);
+  generate();
+</script>
+
+<style>
+  form { margin-top: 2rem; }
+  .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 1.5rem; }
+  fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+  legend, .title { display: block; padding: 0; margin-bottom: 0.4rem; font-size: 0.85rem; color: var(--muted); }
+  fieldset label { display: flex; align-items: center; gap: 0.5rem; min-height: 2rem; cursor: pointer; }
+  input[type='radio'], input[type='checkbox'] { width: 1.05rem; height: 1.05rem; margin: 0; accent-color: var(--accent); }
+  input[type='number'], textarea, button {
+    font: inherit;
+    color: var(--fg);
+    background: var(--surface);
+    border: 1px solid var(--faint);
+    border-radius: 6px;
+  }
+  input[type='number'] { width: 8rem; padding: 0.45rem 0.7rem; }
+  .note { margin: 1.25rem 0 0; font-size: 0.92rem; color: var(--muted); }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 1.5rem 0 0.75rem; }
+  button { padding: 0.55rem 1.1rem; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  textarea {
+    display: block;
+    width: 100%;
+    padding: 0.8rem 0.9rem;
+    font: clamp(0.78rem, 3.4vw, 1rem)/1.6 var(--mono);
+    resize: vertical;
+    white-space: pre;
+    overflow-x: auto;
+  }
+</style>
