@@ -1,0 +1,195 @@
+---
+import { T } from '../i18n.js';
+
+const { lang } = Astro.props;
+const { noscript, textTool, tools } = T[lang];
+const t = tools.diff;
+const messages = { ...textTool.messages, ...t.messages };
+const isolated = { autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', translate: 'no' };
+const OPTIONS = ['ignoreSpace', 'ignoreCase', 'ignoreEmpty', 'json', 'fold'];
+---
+
+<h1>{t.name}</h1>
+<p class="muted">{t.description}</p>
+<noscript><p>{noscript}</p></noscript>
+
+<div id="diff" class="text-tool" data-messages={JSON.stringify(messages)}>
+  <div class="panes">
+    {['left', 'right'].map((side) => (
+      <div>
+        <label class="title" for={`diff-${side}`}>{t[side]}</label>
+        <textarea id={`diff-${side}`} rows="12" wrap="off" {...isolated}></textarea>
+      </div>
+    ))}
+  </div>
+
+  <fieldset>
+    <legend class="title">{t.options}</legend>
+    {OPTIONS.map((option) => (
+      <label><input type="checkbox" data-option={option} checked={option === 'fold'} autocomplete="off" /> {t.optionNames[option]}</label>
+    ))}
+  </fieldset>
+
+  <div class="actions">
+    <button type="button" id="diff-copy" class="primary">{t.copy}</button>
+    <button type="button" id="diff-swap">{t.swap}</button>
+    <button type="button" id="diff-clear">{textTool.clear}</button>
+  </div>
+  <p id="diff-status" class="status" role="status"></p>
+  <div id="diff-result" role="region" aria-label={textTool.output} tabindex="0" translate="no" hidden></div>
+  <p class="muted small">{textTool.memory}</p>
+</div>
+
+<script>
+  import { fill } from '../text-tool.js';
+  import { compareTexts, foldRows, toUnified } from '../tools/diff.js';
+
+  const MAX_ROWS = 3000; // mais linhas deixariam a página lenta; copiar traz todas
+  const SIGNS = { removed: ['−', ''], added: ['', '+'], changed: ['−', '+'], same: ['', ''] };
+
+  const $ = (id) => document.getElementById(`diff-${id}`);
+  const messages = JSON.parse(document.getElementById('diff').dataset.messages);
+  const numbers = new Intl.NumberFormat(document.documentElement.lang);
+  const boxes = [...document.querySelectorAll('#diff [data-option]')];
+  const [left, right, status, result, copy] = ['left', 'right', 'status', 'result', 'copy'].map($);
+  const copyLabel = copy.textContent;
+  let rows = [];
+  let timer = null;
+
+  const create = (name, className, text = '') => {
+    const element = document.createElement(name);
+    element.className = className;
+    element.textContent = text;
+    return element;
+  };
+
+  function cell(side, sign, type, place) {
+    const element = create('div', `cell ${place} ${side ? type : 'blank'}`);
+    if (!side) return element;
+    const content = create('code', '');
+    for (const { text, changed } of side.parts ?? [{ text: side.text, changed: false }]) {
+      content.append(changed ? create('mark', '', text) : text);
+    }
+    element.append(create('span', 'number', side.number), create('span', 'sign', sign), content);
+    return element;
+  }
+
+  function show(blocks) {
+    const fragment = document.createDocumentFragment();
+    let shown = 0;
+    for (const block of blocks) {
+      if (block.hidden) {
+        fragment.append(create('div', 'hidden-rows', fill(messages.hidden, { count: numbers.format(block.hidden) })));
+        continue;
+      }
+      for (const row of block.rows) {
+        if (++shown > MAX_ROWS) break;
+        fragment.append(cell(row.left, SIGNS[row.type][0], row.type === 'changed' ? 'removed' : row.type, 'before'), cell(row.right, SIGNS[row.type][1], row.type === 'changed' ? 'added' : row.type, 'after'));
+      }
+      if (shown > MAX_ROWS) {
+        fragment.append(create('div', 'hidden-rows', messages.tooManyRows));
+        break;
+      }
+    }
+    result.replaceChildren(fragment);
+    result.hidden = false;
+  }
+
+  function run() {
+    clearTimeout(timer);
+    timer = null;
+    rows = [];
+    result.replaceChildren();
+    result.hidden = true;
+    status.textContent = '';
+    status.dataset.level = '';
+    if (!left.value && !right.value) return;
+    const options = Object.fromEntries(boxes.map((box) => [box.dataset.option, box.checked]));
+    try {
+      const diff = compareTexts(left.value, right.value, options);
+      if (!diff.added && !diff.removed && !diff.changed) {
+        status.textContent = `✓ ${messages.equal}`;
+        return;
+      }
+      rows = diff.rows;
+      status.textContent = fill(messages.summary, Object.fromEntries(['changed', 'removed', 'added'].map((name) => [name, numbers.format(diff[name])])));
+      show(options.fold ? foldRows(rows) : [{ rows }]);
+    } catch (error) {
+      const place = error.line ? ` ${fill(messages.place, error)}` : '';
+      const side = error.side ? `${messages[error.side]}: ` : '';
+      status.textContent = `✕ ${side}${messages[error.code] ?? messages.syntax}${place}`;
+      status.dataset.level = 'bad';
+    }
+  }
+
+  function clear() {
+    left.value = '';
+    right.value = '';
+    run();
+  }
+
+  for (const field of [left, right]) {
+    field.addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = setTimeout(run, 250);
+    });
+  }
+  for (const box of boxes) box.addEventListener('change', run);
+  $('swap').addEventListener('click', () => {
+    [left.value, right.value] = [right.value, left.value];
+    run();
+  });
+  $('clear').addEventListener('click', () => {
+    clear();
+    left.focus();
+  });
+  copy.addEventListener('click', async () => {
+    if (timer) run();
+    if (!rows.length) return;
+    try {
+      await navigator.clipboard.writeText(toUnified(rows));
+      copy.textContent = messages.copied;
+      setTimeout(() => (copy.textContent = copyLabel), 1500);
+    } catch {
+      getSelection().selectAllChildren(result);
+      status.textContent = messages.copyFailed;
+    }
+  });
+  // Sem isso, o navegador poderia manter os textos em cache ao sair da página e voltar.
+  addEventListener('pagehide', clear);
+  clear();
+</script>
+
+<style is:global>
+  #diff { margin-top: 2rem; }
+  #diff fieldset { display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; margin: 1.25rem 0 0; padding: 0; border: 0; }
+  #diff fieldset label { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.95rem; cursor: pointer; }
+  #diff input[type='checkbox'] { width: 1.05rem; height: 1.05rem; margin: 0; accent-color: var(--accent); }
+  #diff-result {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    max-height: 40rem;
+    overflow: auto;
+    margin-bottom: 1rem;
+    border: 1px solid var(--faint);
+    border-radius: 6px;
+    font: 0.82rem/1.55 var(--mono);
+  }
+  #diff .cell { display: grid; grid-template-columns: 3rem 1rem minmax(0, 1fr); padding: 0 0.5rem 0 0; background: var(--surface); }
+  #diff .cell.blank { background: var(--bg); }
+  #diff .cell.removed { background: light-dark(#fdecea, #3a2023); }
+  #diff .cell.added { background: light-dark(#e6f6ec, #1b3326); }
+  #diff .cell.after { border-left: 1px solid var(--faint); }
+  #diff .number { padding-right: 0.5rem; text-align: right; color: var(--muted); user-select: none; }
+  #diff .sign { user-select: none; }
+  #diff code { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #diff mark { color: inherit; border-radius: 3px; }
+  #diff .removed mark { background: light-dark(#f5b5ae, #7a3038); }
+  #diff .added mark { background: light-dark(#a5dfb9, #2c6b45); }
+  #diff .hidden-rows { grid-column: 1 / -1; padding: 0.25rem 0.75rem; text-align: center; color: var(--muted); background: var(--bg); border-block: 1px solid var(--faint); }
+  @media (max-width: 700px) {
+    #diff-result { grid-template-columns: minmax(0, 1fr); }
+    #diff .cell.blank, #diff .cell.after.same { display: none; }
+    #diff .cell.after { border-left: 0; }
+  }
+</style>

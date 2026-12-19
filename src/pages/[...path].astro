@@ -3,8 +3,11 @@
 import Base from '../layouts/Base.astro';
 import Home from '../components/Home.astro';
 import Base64 from '../components/Base64.astro';
+import Cron from '../components/Cron.astro';
 import Dates from '../components/Dates.astro';
+import Diff from '../components/Diff.astro';
 import Guid from '../components/Guid.astro';
+import Image from '../components/Image.astro';
 import JsonYaml from '../components/JsonYaml.astro';
 import Jwt from '../components/Jwt.astro';
 import QrCode from '../components/QrCode.astro';
@@ -36,8 +39,11 @@ const description = tool ? `${t.tools[tool].description} ${t.privacy}` : t.intro
 <Base lang={lang} tool={tool} title={title} description={description}>
   {!tool && <Home lang={lang} />}
   {tool === 'base64' && <Base64 lang={lang} />}
+  {tool === 'cron' && <Cron lang={lang} />}
   {tool === 'dates' && <Dates lang={lang} />}
+  {tool === 'diff' && <Diff lang={lang} />}
   {tool === 'guid' && <Guid lang={lang} />}
+  {tool === 'image' && <Image lang={lang} />}
   {tool === 'json-yaml' && <JsonYaml lang={lang} />}
   {tool === 'jwt' && <Jwt lang={lang} />}
   {tool === 'qr-code' && <QrCode lang={lang} />}

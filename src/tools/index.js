@@ -3,14 +3,17 @@
 export const TOOLS = [
   'base64',
   'test-data',
+  'cron',
   'dates',
   'guid',
+  'image',
   'json-yaml',
   'jwt',
   'qr-code',
   'regex',
   'sql',
   'text',
+  'diff',
   'url',
   'web-text',
 ];

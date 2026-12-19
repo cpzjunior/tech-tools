@@ -1,0 +1,251 @@
+---
+import { T } from '../i18n.js';
+import { SYSTEMS } from '../tools/cron.js';
+
+const { lang } = Astro.props;
+const { noscript, tools } = T[lang];
+const t = tools.cron;
+const off = { autocomplete: 'off' };
+---
+
+<h1>{t.name}</h1>
+<p class="muted">{t.description}</p>
+<noscript><p>{noscript}</p></noscript>
+
+<div id="cron" class="text-tool" data-messages={JSON.stringify(t.messages)}>
+  <div class="options">
+    <div>
+      <label class="title" for="cron-system">{t.system}</label>
+      <select id="cron-system" {...off}>
+        <option value="" selected disabled>{t.choose}</option>
+        {Object.keys(SYSTEMS).map((system) => <option value={system} data-example={SYSTEMS[system].example}>{t.systems[system]}</option>)}
+      </select>
+    </div>
+    <div>
+      <label class="title" for="cron-zone">{t.zone}</label>
+      <select id="cron-zone" {...off}><option value="UTC">UTC</option></select>
+    </div>
+  </div>
+
+  <label class="title" for="cron-input">{t.expression}</label>
+  <div class="line">
+    <input type="text" id="cron-input" maxlength="500" autocapitalize="off" spellcheck="false" translate="no" {...off} />
+    <button type="button" id="cron-example">{t.example}</button>
+  </div>
+  <p id="cron-status" class="status" role="status"></p>
+  {Object.keys(SYSTEMS).map((system) => <p class="muted small" data-about={system} hidden>{t.about[system]}</p>)}
+
+  <section id="cron-meaning-section" hidden>
+    <h2>{t.meaning}</h2>
+    <dl id="cron-meaning"></dl>
+  </section>
+
+  <section id="cron-runs-section" hidden>
+    <h2>{t.next}</h2>
+    <p id="cron-runs-note" class="muted small"></p>
+    <ol id="cron-runs"></ol>
+  </section>
+
+  <section id="cron-others-section" hidden>
+    <h2>{t.others}</h2>
+    <div id="cron-others"></div>
+  </section>
+</div>
+
+<script>
+  import { fill } from '../text-tool.js';
+  import { SYSTEMS, compareSystems, nextRuns, parseCron } from '../tools/cron.js';
+
+  const $ = (id) => document.getElementById(`cron-${id}`);
+  const root = document.getElementById('cron');
+  const messages = JSON.parse(root.dataset.messages);
+  const { lang } = document.documentElement;
+  const [system, zone, input, status] = ['system', 'zone', 'input', 'status'].map($);
+  const list = new Intl.ListFormat(lang, { type: 'conjunction' });
+  const monthName = new Intl.DateTimeFormat(lang, { month: 'long', timeZone: 'UTC' });
+  const weekdayName = new Intl.DateTimeFormat(lang, { weekday: 'long', timeZone: 'UTC' });
+  const NAMES = {
+    month: (value) => monthName.format(Date.UTC(2026, value - 1, 1)),
+    dow: (value) => weekdayName.format(Date.UTC(2026, 1, 1 + value)), // 01/02/2026 foi um domingo
+  };
+  // A AWS e o Azure usam UTC quando nenhum fuso é configurado.
+  const UTC_BY_DEFAULT = ['aws', 'azure'];
+
+  const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const zones = new Set([local, ...(Intl.supportedValuesOf?.('timeZone') ?? [])].filter((name) => name && name !== 'UTC'));
+  zone.append(...[...zones].map((name) => new Option(name.replaceAll('_', ' '), name)));
+  zone.value = zones.has(local) ? local : 'UTC';
+
+  const create = (name, text = '', className = '') => {
+    const element = document.createElement(name);
+    element.textContent = text;
+    if (className) element.className = className;
+    return element;
+  };
+  const pad = (value) => String(value).padStart(2, '0');
+
+  /** Descreve os valores de um campo: todos, de n em n, um intervalo ou uma lista. */
+  function describeValues(field, name) {
+    const { values } = field;
+    const write = NAMES[name] ?? String;
+    if (field.full) return messages.every;
+    const step = values[1] - values[0];
+    const regular = values.length > 2 && values.every((value, i) => value === values[0] + i * step);
+    if (regular && step === 1) return fill(messages.range, { from: write(values[0]), to: write(values.at(-1)) });
+    if (regular && !NAMES[name]) return fill(messages.step, { step, from: values[0], to: values.at(-1) });
+    return list.format(values.map(write));
+  }
+
+  function describeDays({ fields: { dom, dow }, rule }) {
+    const special = ({ type, offset, weekday, day, n }) => {
+      if (type === 'last') return fill(messages.days[`last${weekday ? 'Weekday' : ''}${offset ? 'Offset' : ''}`], { offset });
+      return fill(messages.days[type], { day: type === 'nearest' ? day : NAMES.dow(day), n });
+    };
+    const inMonth = dom.special ? special(dom.special) : !dom.full && fill(messages.days.month, { values: describeValues(dom, 'dom') });
+    const inWeek = dow.special ? special(dow.special) : !dow.full && describeValues(dow, 'dow');
+    if (inMonth && inWeek) return fill(messages.days[rule], { month: inMonth, week: inWeek });
+    return (rule === 'or' ? (dom.full || dow.full) && messages.days.every : inMonth || inWeek) || messages.days.every;
+  }
+
+  function showMeaning(cron) {
+    const { second, minute, hour, month, year } = cron.fields;
+    const rows = [];
+    if (hour.values.length * minute.values.length <= 12 && second.values.length === 1) {
+      const times = hour.values.flatMap((h) => minute.values.map((m) => `${pad(h)}:${pad(m)}${second.values[0] ? `:${pad(second.values[0])}` : ''}`));
+      rows.push(['time', list.format(times)]);
+    } else {
+      if (second.values.length > 1 || second.values[0]) rows.push(['second', describeValues(second, 'second')]);
+      rows.push(['minute', describeValues(minute, 'minute')], ['hour', describeValues(hour, 'hour')]);
+    }
+    rows.push(['day', describeDays(cron)], ['month', describeValues(month, 'month')]);
+    if (!year.full) rows.push(['year', describeValues(year, 'year')]);
+    $('meaning').replaceChildren(
+      ...rows.map(([name, text]) => {
+        const row = create('div');
+        row.append(create('dt', messages.fields[name]), create('dd', text));
+        return row;
+      })
+    );
+    $('meaning-section').hidden = false;
+  }
+
+  function showRuns(cron) {
+    const format = (timeZone) => new Intl.DateTimeFormat(lang, { dateStyle: 'full', timeStyle: cron.fields.second.values.length > 1 || cron.fields.second.values[0] ? 'medium' : 'short', timeZone });
+    const runs = nextRuns(cron, { zone: zone.value });
+    const different = zone.value !== local;
+    const [there, here] = [format(zone.value), format(local)];
+    $('runs-note').textContent = runs.length ? fill(different ? messages.zones : messages.oneZone, { zone: zone.value, local }) : messages.never;
+    $('runs').replaceChildren(
+      ...runs.map(({ ms, note }) => {
+        const item = create('li', there.format(ms));
+        if (different) item.append(create('span', here.format(ms), 'muted local'));
+        if (note) item.append(create('span', `⚠ ${messages[note]}`, 'muted local'));
+        return item;
+      })
+    );
+    $('runs-section').hidden = false;
+  }
+
+  function showOthers(valid) {
+    $('others').replaceChildren(
+      ...compareSystems(input.value, system.value).map(({ system: name, status: result, equivalent }) => {
+        const row = create('div', '', 'other');
+        const text = create('div');
+        text.append(create('strong', messages.systems[name]), create('span', `${result === 'different' ? '⚠ ' : ''}${messages.status[result]}`, result === 'different' ? 'warn' : 'muted'));
+        row.append(text);
+        if (equivalent) {
+          const button = create('button', messages.copy);
+          button.type = 'button';
+          button.setAttribute('aria-label', `${messages.copy}: ${messages.systems[name]}`);
+          button.addEventListener('click', async () => {
+            try {
+              await navigator.clipboard.writeText(equivalent);
+              button.textContent = messages.copied;
+              setTimeout(() => (button.textContent = messages.copy), 1500);
+            } catch {
+              getSelection().selectAllChildren(code);
+            }
+          });
+          const code = create('code', equivalent);
+          row.append(code, button);
+        } else if (valid) row.append(create('span', messages.noEquivalent, 'muted none'));
+        return row;
+      })
+    );
+    $('others-section').hidden = false;
+  }
+
+  function run() {
+    status.textContent = '';
+    status.dataset.level = '';
+    for (const id of ['meaning-section', 'runs-section', 'others-section']) $(id).hidden = true;
+    for (const about of root.querySelectorAll('[data-about]')) about.hidden = about.dataset.about !== system.value;
+    $('example').disabled = !system.value;
+    input.placeholder = SYSTEMS[system.value]?.example ?? '';
+    if (!input.value.trim()) return;
+    if (!system.value) {
+      status.textContent = messages.chooseFirst;
+      return;
+    }
+    let cron = null;
+    try {
+      cron = parseCron(input.value, system.value);
+    } catch (error) {
+      const { field, ...details } = error.details ?? {};
+      const values = { ...details, field: messages.fields[field], system: messages.systems[system.value] };
+      status.textContent = `✕ ${fill(messages.errors[error.code] ?? messages.errors.fields, values)}`;
+      status.dataset.level = 'bad';
+    }
+    if (cron) {
+      status.textContent = cron.warnings.map((warning) => `⚠ ${messages.warnings[warning]}`).join('\n');
+      showMeaning(cron);
+      showRuns(cron);
+    }
+    showOthers(Boolean(cron));
+  }
+
+  system.addEventListener('change', () => {
+    zone.value = UTC_BY_DEFAULT.includes(system.value) || !zones.has(local) ? 'UTC' : local;
+    run();
+  });
+  zone.addEventListener('change', run);
+  input.addEventListener('input', run);
+  $('example').addEventListener('click', () => {
+    input.value = SYSTEMS[system.value].example;
+    run();
+  });
+  // Ao voltar, o navegador poderia restaurar a página como estava.
+  addEventListener('pagehide', () => {
+    input.value = '';
+    run();
+  });
+  run();
+</script>
+
+<style is:global>
+  #cron .line { display: flex; gap: 0.6rem; }
+  #cron .line input { font-family: var(--mono); }
+  #cron .line button { padding: 0 1.1rem; white-space: nowrap; }
+  #cron button:disabled { opacity: 0.5; cursor: default; }
+  #cron .status { margin-top: 0.6rem; }
+  #cron section { margin-top: 2rem; }
+  #cron h2 { margin: 0 0 0.6rem; font-size: 1.15rem; font-weight: 600; }
+  #cron dl { margin: 0; }
+  #cron dl > div { display: grid; grid-template-columns: 9rem 1fr; gap: 0 1rem; padding: 0.4rem 0; border-top: 1px solid var(--faint); }
+  #cron dt { color: var(--muted); }
+  #cron dd { margin: 0; }
+  #cron ol { margin: 0; padding-left: 1.8rem; }
+  #cron li { padding: 0.15rem 0; }
+  #cron .local { display: block; font-size: 0.9rem; }
+  #cron .other { display: grid; grid-template-columns: 15rem 1fr auto; align-items: center; gap: 0.3rem 1rem; padding: 0.6rem 0; border-top: 1px solid var(--faint); }
+  #cron .other strong { display: block; font-weight: 600; }
+  #cron .other span { font-size: 0.9rem; }
+  #cron .other code { font-family: var(--mono); overflow-wrap: anywhere; }
+  #cron .other button { padding: 0.2rem 0.7rem; font-size: 0.85rem; }
+  #cron .other .none { grid-column: 2 / -1; }
+  #cron .warn { color: light-dark(#8a5a00, #f0c674); }
+  @media (max-width: 700px) {
+    #cron .other { grid-template-columns: 1fr auto; }
+    #cron .other > div, #cron .other .none { grid-column: 1 / -1; }
+  }
+</style>

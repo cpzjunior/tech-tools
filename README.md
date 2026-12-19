@@ -13,16 +13,19 @@ No tracking, no uploads. Open source and easy to add to your own site.
 |---|---|
 | [Base64 Encoder and Decoder](https://cpzjunior.github.io/tech-tools/base64/) | Encodes and decodes text and files up to 10 MB, with the standard and URL-safe variants. |
 | [Brazilian Test Data Generator](https://cpzjunior.github.io/tech-tools/test-data/) | Generates fictional Brazilian people and companies with CPF and CNPJ, including the alphanumeric format, and checks digits. |
+| [Cron Expression Explainer](https://cpzjunior.github.io/tech-tools/cron/) | Explains Linux, AWS EventBridge, Quartz, and Azure Functions expressions, shows the next runs, and converts between them. |
 | [Date and Timestamp Converter](https://cpzjunior.github.io/tech-tools/dates/) | Converts Unix timestamps and dates in any time zone, calculates differences, and adds days, business days, months, or years. |
 | [GUID Generator](https://cpzjunior.github.io/tech-tools/guid/) | v4 (random) and v7 (sortable by time) GUIDs, up to 1,000 at once, in different formats. |
-| [JSON and YAML Formatter](https://cpzjunior.github.io/tech-tools/json-yaml/) | Formats, validates, and converts JSON and YAML, keeping large numbers and, in YAML, comments. |
+| [Image Resizer and Converter](https://cpzjunior.github.io/tech-tools/image/) | Resizes, crops, converts, and compresses images, up to 50 at a time, and creates PDFs. The result has no location or camera data. |
+| [JSON, YAML, and CSV Formatter](https://cpzjunior.github.io/tech-tools/json-yaml/) | Formats, validates, and converts JSON, YAML, and CSV, keeping large numbers, leading zeros, and, in YAML, comments. |
 | [JWT Decoder](https://cpzjunior.github.io/tech-tools/jwt/) | Reads the contents of a JWT and verifies its signature (HS, RS, PS, and ES, with SHA-256, 384, or 512). |
 | [QR Code Generator and Reader](https://cpzjunior.github.io/tech-tools/qr-code/) | Creates QR Codes for links, Wi-Fi, and contacts, in PNG or SVG, and reads them from images. |
 | [Regex Tester](https://cpzjunior.github.io/tech-tools/regex/) | Highlights matches and groups, tests replacements, explains the expression, and stops the ones that hang. |
 | [SQL Formatter](https://cpzjunior.github.io/tech-tools/sql/) | Formats queries for SQL Server, PostgreSQL, MySQL, SQLite, and Oracle. |
 | [Text and List Tools](https://cpzjunior.github.io/tech-tools/text/) | Combines operations to clean, sort, split, join, convert, and compare texts and lists. |
+| [Text Comparison (Diff)](https://cpzjunior.github.io/tech-tools/diff/) | Compares two texts or JSONs, by line and by word. |
 | [URL Slug Generator and Encoder](https://cpzjunior.github.io/tech-tools/url/) | Turns titles into URLs, and encodes or decodes addresses. |
-| [Web Text Converter](https://cpzjunior.github.io/tech-tools/web-text/) | Converts between Markdown, HTML, formatted text, and plain text, with a simplified version for Medium and Substack. |
+| [Web Text Converter](https://cpzjunior.github.io/tech-tools/web-text/) | Converts between Markdown, HTML, formatted text, and plain text, with a simplified version for Medium and Substack, and saves as PDF. |
 
 The interface is available in English, Spanish, Italian, and Brazilian Portuguese.
 

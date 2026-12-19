@@ -43,6 +43,12 @@ Ogni Pull Request deve includere:
 
 Non includere mai token, chiavi o dati personali reali in Issue, test o screenshot.
 
+## Problemi di sicurezza
+
+Non aprire una Issue pubblica per una vulnerabilità. Segnalala in privato, nella scheda **Security** del repository, in **Report a vulnerability**.
+
+Indica la pagina interessata, i passaggi per riprodurla e che cosa potrebbe fare un malintenzionato. Usa dati fittizi.
+
 ## Licenza
 
 Contribuendo, accetti che il tuo contributo sia distribuito con la [Licenza MIT](LICENSE).

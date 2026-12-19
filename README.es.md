@@ -13,16 +13,19 @@ Sin rastreo ni envío de datos. Código abierto y fácil de añadir a tu propio 
 |---|---|
 | [Codificador y decodificador Base64](https://cpzjunior.github.io/tech-tools/es/base64/) | Codifica y decodifica textos y archivos de hasta 10 MB, con las variantes estándar y para URL. |
 | [Generador de datos de prueba de Brasil](https://cpzjunior.github.io/tech-tools/es/test-data/) | Genera personas y empresas brasileñas ficticias con CPF y CNPJ, incluido el formato alfanumérico, y comprueba los dígitos. |
+| [Explicador de expresiones cron](https://cpzjunior.github.io/tech-tools/es/cron/) | Explica expresiones de Linux, AWS EventBridge, Quartz y Azure Functions, muestra las próximas ejecuciones y convierte entre ellas. |
 | [Conversor de fechas y timestamps](https://cpzjunior.github.io/tech-tools/es/dates/) | Convierte timestamps Unix y fechas en cualquier zona horaria, calcula diferencias y suma días, días hábiles, meses o años. |
 | [Generador de GUID](https://cpzjunior.github.io/tech-tools/es/guid/) | GUID v4 (aleatorios) y v7 (ordenables por fecha), hasta 1000 a la vez, en distintos formatos. |
-| [Formateador de JSON y YAML](https://cpzjunior.github.io/tech-tools/es/json-yaml/) | Formatea, valida y convierte JSON y YAML, conservando los números grandes y, en YAML, los comentarios. |
+| [Redimensionador y conversor de imágenes](https://cpzjunior.github.io/tech-tools/es/image/) | Redimensiona, recorta, convierte y comprime imágenes, hasta 50 a la vez, y crea PDF. El resultado no tiene ubicación ni datos de la cámara. |
+| [Formateador de JSON, YAML y CSV](https://cpzjunior.github.io/tech-tools/es/json-yaml/) | Formatea, valida y convierte JSON, YAML y CSV, conservando los números grandes, los ceros a la izquierda y, en YAML, los comentarios. |
 | [Decodificador de JWT](https://cpzjunior.github.io/tech-tools/es/jwt/) | Lee el contenido de un JWT y verifica su firma (HS, RS, PS y ES, con SHA-256, 384 o 512). |
 | [Generador y lector de códigos QR](https://cpzjunior.github.io/tech-tools/es/qr-code/) | Crea códigos QR para enlaces, Wi-Fi y contactos, en PNG o SVG, y los lee desde imágenes. |
 | [Probador de regex](https://cpzjunior.github.io/tech-tools/es/regex/) | Resalta coincidencias y grupos, prueba reemplazos, explica la expresión e interrumpe las que se bloquean. |
 | [Formateador de SQL](https://cpzjunior.github.io/tech-tools/es/sql/) | Formatea consultas para SQL Server, PostgreSQL, MySQL, SQLite y Oracle. |
 | [Herramientas de texto y listas](https://cpzjunior.github.io/tech-tools/es/text/) | Combina operaciones para limpiar, ordenar, separar, unir, convertir y comparar textos y listas. |
+| [Comparador de textos (diff)](https://cpzjunior.github.io/tech-tools/es/diff/) | Compara dos textos o JSON, por línea y por palabra. |
 | [Generador y codificador de URL](https://cpzjunior.github.io/tech-tools/es/url/) | Convierte títulos en URL y codifica o decodifica direcciones. |
-| [Conversor de texto para la web](https://cpzjunior.github.io/tech-tools/es/web-text/) | Convierte entre Markdown, HTML, texto con formato y texto sin formato, con una versión simplificada para Medium y Substack. |
+| [Conversor de texto para la web](https://cpzjunior.github.io/tech-tools/es/web-text/) | Convierte entre Markdown, HTML, texto con formato y texto sin formato, con una versión simplificada para Medium y Substack, y guarda como PDF. |
 
 La interfaz está disponible en inglés, español, italiano y portugués de Brasil.
 

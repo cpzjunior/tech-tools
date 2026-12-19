@@ -43,6 +43,12 @@ Every Pull Request must include:
 
 Never include real tokens, keys, or personal data in Issues, tests, or screenshots.
 
+## Security issues
+
+Do not open a public Issue for a vulnerability. Report it in private, in the repository's **Security** tab, under **Report a vulnerability**.
+
+Include the affected page, the steps to reproduce, and what an attacker could do. Use made-up data.
+
 ## Licensing
 
 By contributing, you agree that your contribution will be distributed under the [MIT License](LICENSE).

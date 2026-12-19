@@ -1,7 +1,8 @@
-// Formatação, validação e conversão de JSON e YAML 1.2.
+// Formatação, validação e conversão de JSON, YAML 1.2 e CSV.
 // Os números são copiados do texto original, sem passar pelo arredondamento do JavaScript.
 
 import { Document, Pair, Scalar, YAMLMap, YAMLSeq, isAlias, isMap, isScalar, isSeq, parseAllDocuments, visit } from 'yaml';
+import { looksLikeCsv, parseCsv, rowsToTokens, tokensToRows, writeCsv } from './csv.js';
 import { FormatError, positionAt, printJson, tokenizeJson } from './json.js';
 
 export const MAX_LENGTH = 500_000;
@@ -36,7 +37,7 @@ export function detectFormat(text) {
     tokenizeJson(text);
     return 'json';
   } catch {
-    return 'yaml';
+    return looksLikeCsv(text) ? 'csv' : 'yaml';
   }
 }
 
@@ -224,13 +225,25 @@ function printYaml(docs, indent) {
     .join('');
 }
 
+/** Escreve tokens JSON em outro formato. */
+function printTokens(tokens, target, { indent, delimiter, neutralize }, warnings) {
+  if (target === 'yaml') return jsonToYaml(tokens, indent);
+  if (target !== 'csv') return printJson(tokens, target === 'compact' ? 0 : indent);
+  const { rows, warnings: lost } = tokensToRows(tokens);
+  const { output, formulas } = writeCsv(rows, { delimiter, neutralize });
+  warnings.push(...lost);
+  if (formulas) warnings.push(neutralize ? 'neutralized' : 'formulas');
+  return output;
+}
+
 /**
  * Formata ou converte um texto.
- * - from: 'auto', 'json' ou 'yaml'
- * - to: 'same', 'json', 'compact' ou 'yaml'
- * Devolve { output, from, warnings } ou lança FormatError. Avisos: 'duplicateKey', 'comments', 'tags', 'documents'.
+ * - from: 'auto', 'json', 'yaml' ou 'csv'
+ * - to: 'same', 'json', 'compact', 'yaml' ou 'csv'
+ * - header e numbers: leitura de CSV; delimiter e neutralize: escrita de CSV (ver csv.js)
+ * Devolve { output, from, warnings } ou lança FormatError. Os avisos são chaves de messages.warnings em src/i18n.js.
  */
-export function convert(input, { from = 'auto', to = 'same', indent = 2 } = {}) {
+export function convert(input, { from = 'auto', to = 'same', indent = 2, header = true, numbers = false, delimiter = ',', neutralize = true } = {}) {
   if (input.length > MAX_LENGTH) throw new FormatError('tooLong');
   const text = input.replace(/^\ufeff/, '');
   if (!text.trim()) return { output: '', from: null, warnings: [] };
@@ -238,16 +251,29 @@ export function convert(input, { from = 'auto', to = 'same', indent = 2 } = {}) 
   const source = from === 'auto' ? detectFormat(text) : from;
   const target = to === 'same' ? source : to;
   const warnings = [];
+  const options = { indent, delimiter, neutralize };
+
+  if (source === 'csv') {
+    const csv = parseCsv(text);
+    if (target === 'csv') {
+      const { output, formulas } = writeCsv(csv.rows, { delimiter: to === 'same' ? csv.delimiter : delimiter, neutralize });
+      if (csv.rows.some((row) => row.length !== csv.rows[0].length)) warnings.push('columns');
+      if (formulas) warnings.push(neutralize ? 'neutralized' : 'formulas');
+      return { output, from: source, warnings };
+    }
+    const { tokens, warnings: changed } = rowsToTokens(csv.rows, { header, numbers });
+    warnings.push(...changed);
+    return { output: printTokens(tokens, target, options, warnings), from: source, warnings };
+  }
 
   if (source === 'json') {
     const { tokens, depth, duplicate } = tokenizeJson(text);
     if (target !== 'compact' && depth > MAX_DEPTH) throw new FormatError('tooDeep');
-    if (target === 'yaml') {
-      if (duplicate) throw new FormatError('duplicateKey', duplicate);
-      return { output: jsonToYaml(tokens, indent), from: source, warnings };
+    if (duplicate) {
+      if (target === 'yaml' || target === 'csv') throw new FormatError('duplicateKey', duplicate);
+      warnings.push('duplicateKey');
     }
-    if (duplicate) warnings.push('duplicateKey');
-    return { output: printJson(tokens, target === 'compact' ? 0 : indent), from: source, warnings };
+    return { output: printTokens(tokens, target, options, warnings), from: source, warnings };
   }
 
   const docs = parseYaml(text);
@@ -267,7 +293,7 @@ export function convert(input, { from = 'auto', to = 'same', indent = 2 } = {}) 
     }
     if (hasComments(docs)) warnings.push('comments');
     if (docs.some((doc) => doc.warnings.length)) warnings.push('tags');
-    return { output: printJson(tokens, target === 'compact' ? 0 : indent), from: source, warnings };
+    return { output: printTokens(tokens, target, options, warnings), from: source, warnings };
   } catch (error) {
     if (error instanceof RangeError) throw new FormatError('tooDeep');
     throw error;

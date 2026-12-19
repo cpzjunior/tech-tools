@@ -11,8 +11,9 @@ const fields = [
 ];
 ---
 
-<TextTool lang={lang} tool="web-text" fields={fields} note={t.note} wrap>
+<TextTool lang={lang} tool="web-text" fields={fields} note={`${t.note} ${t.pdfNote}`} wrap>
   <div slot="output" id="web-text-preview" role="region" aria-label={t.preview} tabindex="0"></div>
+  <button slot="actions" type="button" id="web-text-pdf">{t.pdf}</button>
 </TextTool>
 
 <script>
@@ -55,7 +56,8 @@ const fields = [
   const output = document.getElementById('web-text-output');
   const from = document.getElementById('web-text-from');
 
-  function show(body) {
+  /** Cópia segura para exibir: sem imagens externas e com links em outra aba. */
+  function displayable(body) {
     const copy = body.cloneNode(true);
     // Imagens externas não são carregadas: avisariam ao site de origem. Elas continuam no conteúdo copiado.
     for (const image of copy.querySelectorAll('img')) {
@@ -67,11 +69,14 @@ const fields = [
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
     }
-    preview.replaceChildren(...copy.childNodes);
+    return copy;
   }
+
+  let content = null; // o último conteúdo convertido, usado para o PDF
 
   const tool = setupTextTool('web-text', (text, options) => {
     const rich = options.to === 'rich';
+    content = null;
     preview.replaceChildren();
     preview.hidden = !rich;
     output.hidden = rich;
@@ -81,12 +86,33 @@ const fields = [
     const read = { markdown: markdownToHtml, plain: plainToHtml }[options.from] ?? ((html) => html);
     const body = clean(read(text));
     if (options.simple) simplify(body);
+    content = body;
     if (options.to === 'markdown') return { output: elementToMarkdown(body) };
     if (options.to === 'plain') return { output: elementToPlain(body) };
     const html = elementToHtml(body);
     if (!rich) return { output: html };
-    show(body);
+    preview.replaceChildren(...displayable(body).childNodes);
     return { output: elementToPlain(body), html };
+  });
+
+  // O PDF vem da impressão do navegador: o texto continua selecionável e nada é enviado.
+  tool.$('pdf').addEventListener('click', () => {
+    tool.run();
+    if (!content) return;
+    const sheet = document.createElement('div');
+    sheet.id = 'web-text-sheet';
+    sheet.append(...displayable(content).childNodes);
+    const { title } = document;
+    // O título da página vira o nome sugerido para o arquivo.
+    document.title = sheet.querySelector('h1, h2')?.textContent.trim().slice(0, 100) || title;
+    document.body.append(sheet);
+    const finish = () => {
+      sheet.remove();
+      document.title = title;
+    };
+    addEventListener('afterprint', finish, { once: true });
+    addEventListener('pagehide', finish, { once: true });
+    print();
   });
 
   // Texto formatado entra como HTML limpo, que pode ser conferido e editado.
@@ -102,6 +128,25 @@ const fields = [
 </script>
 
 <style is:global>
+  #web-text-sheet { display: none; }
+  @media print {
+    html:has(#web-text-sheet), html:has(#web-text-sheet) body { margin: 0; padding: 0; max-width: none; color: #000; background: #fff; }
+    body:has(#web-text-sheet) > :not(#web-text-sheet) { display: none; }
+    #web-text-sheet { display: block; font: 11pt/1.5 var(--font); overflow-wrap: anywhere; }
+    #web-text-sheet :is(h1, h2, h3, h4, h5, h6) { margin: 1.2em 0 0.4em; line-height: 1.25; break-after: avoid; }
+    #web-text-sheet > :first-child { margin-top: 0; }
+    #web-text-sheet h1 { font-size: 20pt; }
+    #web-text-sheet h2 { font-size: 15pt; }
+    #web-text-sheet :is(h3, h4, h5, h6) { font-size: 12pt; }
+    #web-text-sheet a { color: #0645ad; }
+    #web-text-sheet :is(pre, code) { font-family: var(--mono); font-size: 9.5pt; }
+    #web-text-sheet pre { padding: 8pt; border: 1px solid #ccc; white-space: pre-wrap; }
+    #web-text-sheet blockquote { margin: 0 0 1em; padding-left: 10pt; border-left: 3px solid #999; color: #333; }
+    #web-text-sheet table { border-collapse: collapse; margin-bottom: 1em; }
+    #web-text-sheet :is(th, td) { padding: 3pt 6pt; border: 1px solid #999; text-align: left; vertical-align: top; }
+    #web-text-sheet :is(tr, pre, blockquote) { break-inside: avoid; }
+    @page { margin: 2cm; }
+  }
   #web-text-preview {
     height: 25.6rem;
     overflow: auto;

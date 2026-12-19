@@ -5,9 +5,19 @@ import { T } from '../i18n.js';
 const { lang } = Astro.props;
 const t = T[lang].tools['json-yaml'];
 const fields = [
-  { id: 'from', label: t.from, options: [['auto', t.auto], ['json', 'JSON'], ['yaml', 'YAML']] },
-  { id: 'to', label: t.to, options: [['same', t.same], ['json', 'JSON'], ['compact', t.compact], ['yaml', 'YAML']] },
-  { id: 'indent', label: t.indent, options: [['2', '2'], ['4', '4']] },
+  { id: 'from', label: t.from, options: [['auto', t.auto], ['json', 'JSON'], ['yaml', 'YAML'], ['csv', 'CSV']] },
+  { id: 'to', label: t.to, options: [['same', t.same], ['json', 'JSON'], ['compact', t.compact], ['yaml', 'YAML'], ['csv', 'CSV']] },
+  { id: 'indent', label: t.indent, options: [['2', '2'], ['4', '4']], when: { to: ['same', 'json', 'yaml'] } },
+  {
+    id: 'delimiter',
+    label: t.delimiter,
+    options: [[',', t.comma], [';', t.semicolon], ['\t', t.tab]],
+    value: lang === 'en' ? ',' : ';', // o Excel espera ponto e vírgula onde a vírgula separa decimais
+    when: { to: ['csv'] },
+  },
+  { id: 'neutralize', label: t.neutralize, type: 'checkbox', checked: true, when: { to: ['same', 'csv'] } },
+  { id: 'header', label: t.header, type: 'checkbox', checked: true, when: { from: ['csv'] } },
+  { id: 'numbers', label: t.numbers, type: 'checkbox', when: { from: ['csv'] } },
 ];
 ---
 
@@ -17,8 +27,8 @@ const fields = [
   import { fill, setupTextTool } from '../text-tool.js';
   import { convert } from '../tools/json-yaml.js';
 
-  setupTextTool('json-yaml', (text, { from, to, indent }, messages) => {
-    const result = convert(text, { from, to, indent: Number(indent) });
+  setupTextTool('json-yaml', (text, { indent, ...options }, messages) => {
+    const result = convert(text, { ...options, indent: Number(indent) });
     if (!result.from) return { output: '' };
     const notes = result.warnings.map((warning) => messages.warnings[warning]);
     return { output: result.output, status: [fill(messages.valid, { format: result.from.toUpperCase() }), ...notes].join(' ') };

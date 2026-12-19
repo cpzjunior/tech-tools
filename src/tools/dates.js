@@ -45,17 +45,23 @@ export function offsetAt(zone, ms) {
   return local - Math.floor(ms / 1000) * 1000;
 }
 
+/** Instantes em que o relógio de um fuso marca uma hora local: nenhum, um ou dois, por causa do horário de verão. */
+export function instantsAt(localMs, zone) {
+  const offsets = new Set([offsetAt(zone, localMs - DAY), offsetAt(zone, localMs + DAY)]);
+  return [...offsets]
+    .map((offset) => localMs - offset)
+    .filter((ms) => ms + offsetAt(zone, ms) === localMs)
+    .sort((a, b) => a - b);
+}
+
 /**
  * Converte data e hora locais em um instante.
  * note: 'gap' se a hora foi pulada pelo horário de verão (avança) ou 'overlap' se ela ocorreu duas vezes (usa a primeira).
  */
-function localToInstant(localMs, zone) {
-  const before = offsetAt(zone, localMs - DAY);
-  const after = offsetAt(zone, localMs + DAY);
-  const matches = [...new Set([before, after])].filter((offset) => offsetAt(zone, localMs - offset) === offset);
-  if (matches.length === 1) return { ms: localMs - matches[0], note: null };
-  if (matches.length === 2) return { ms: localMs - Math.max(...matches), note: 'overlap' };
-  return { ms: localMs - before, note: 'gap' };
+export function localToInstant(localMs, zone) {
+  const [first, second] = instantsAt(localMs, zone);
+  if (first === undefined) return { ms: localMs - offsetAt(zone, localMs - DAY), note: 'gap' };
+  return { ms: first, note: second === undefined ? null : 'overlap' };
 }
 
 const ISO = /^([+-]\d{6}|\d{4})-(\d{1,2})-(\d{1,2})(?:(?:T|\s+)(.+))?$/i;

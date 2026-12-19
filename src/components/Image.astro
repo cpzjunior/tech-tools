@@ -1,0 +1,396 @@
+---
+import { T } from '../i18n.js';
+import { RATIOS } from '../tools/image.js';
+
+const { lang } = Astro.props;
+const { noscript, textTool, tools } = T[lang];
+const t = tools.image;
+const off = { autocomplete: 'off' };
+---
+
+<h1>{t.name}</h1>
+<p class="muted">{t.description}</p>
+<p class="muted small">{t.note}</p>
+<noscript><p>{noscript}</p></noscript>
+
+<div id="image" class="text-tool" data-messages={JSON.stringify(t.messages)}>
+  <div id="image-drop">
+    <button type="button" id="image-choose" class="primary">{t.choose}</button>
+    <span class="muted">{t.drop}</span>
+    <input type="file" id="image-files" accept="image/*" multiple aria-label={t.choose} {...off} hidden />
+  </div>
+
+  <div class="options">
+    <div>
+      <label class="title" for="image-resize">{t.resize}</label>
+      <select id="image-resize" {...off}>
+        <option value="none">{t.keepSize}</option>
+        <option value="side">{t.side}</option>
+        <option value="percent">{t.percent}</option>
+      </select>
+    </div>
+    <div id="image-value-row" hidden>
+      <label class="title" for="image-value">{t.value}</label>
+      <input type="number" id="image-value" min="1" value="1280" {...off} />
+    </div>
+    <div>
+      <label class="title" for="image-ratio">{t.crop}</label>
+      <select id="image-ratio" {...off}>
+        {Object.keys(RATIOS).map((ratio) => <option value={ratio}>{ratio === 'original' ? t.noCrop : ratio}</option>)}
+      </select>
+    </div>
+    <div id="image-focus-row" hidden>
+      <label class="title" for="image-focus">{t.focus}</label>
+      <select id="image-focus" {...off}>
+        {['center', 'start', 'end'].map((focus) => <option value={focus}>{t.focusNames[focus]}</option>)}
+      </select>
+    </div>
+    <div>
+      <label class="title" for="image-type">{t.format}</label>
+      <select id="image-type" {...off}>
+        <option value="same">{t.same}</option>
+        <option value="image/jpeg">JPG</option>
+        <option value="image/png">PNG</option>
+        <option value="image/webp">WebP</option>
+      </select>
+    </div>
+    <div>
+      <label class="title" for="image-quality">{t.quality}</label>
+      <input type="number" id="image-quality" min="10" max="100" step="5" value="80" {...off} />
+    </div>
+  </div>
+
+  <p id="image-status" class="status" role="status"></p>
+  <ol id="image-list"></ol>
+
+  <div class="actions" id="image-actions" hidden>
+    <button type="button" id="image-all" class="primary">{t.all}</button>
+    <button type="button" id="image-pdf">{t.pdf}</button>
+    <label class="page">
+      <span>{t.page}</span>
+      <select id="image-page" {...off}>
+        <option value="a4">A4</option>
+        <option value="image">{t.pageImage}</option>
+      </select>
+    </label>
+    <button type="button" id="image-clear">{textTool.clear}</button>
+  </div>
+  <p class="muted small">{t.memory}</p>
+</div>
+
+<script>
+  // As imagens são desenhadas em <canvas>: assim a política de segurança não precisa liberar endereços blob:,
+  // e o arquivo gerado contém só os pixels, sem os metadados do original.
+  import { fill } from '../text-tool.js';
+  import { FormatError } from '../tools/json.js';
+  import {
+    EXTENSIONS,
+    HEADER_BYTES,
+    MAX_FILES,
+    checkLimits,
+    hasMetadata,
+    inspectImage,
+    makeZip,
+    outputType,
+    planImage,
+    safeName,
+  } from '../tools/image.js';
+  import { makePdf } from '../tools/pdf.js';
+
+  const THUMBNAIL = 144;
+
+  const $ = (id) => document.getElementById(`image-${id}`);
+  const messages = JSON.parse(document.getElementById('image').dataset.messages);
+  const { lang } = document.documentElement;
+  const numbers = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
+  const picker = $('files');
+  const list = $('list');
+  let items = []; // { file, info, result: { bytes, type, width, height }, error, element }
+  let round = 0; // muda quando opções ou imagens mudam: descarta o que estava sendo processado
+  let timer;
+
+  const readOptions = () => ({
+    resize: $('resize').value,
+    value: $('value').value,
+    ratio: $('ratio').value,
+    focus: $('focus').value,
+    type: $('type').value,
+    quality: Math.min(Math.max(Number($('quality').value) || 80, 10), 100) / 100,
+  });
+  const size = (bytes) => (bytes < 1024 * 1024 ? `${numbers.format(bytes / 1024)} KB` : `${numbers.format(bytes / 1024 / 1024)} MB`);
+  const create = (name, text = '', className = '') => {
+    const element = document.createElement(name);
+    element.textContent = text;
+    if (className) element.className = className;
+    return element;
+  };
+  const makeCanvas = (width, height) => Object.assign(document.createElement('canvas'), { width, height });
+
+  function draw(source, [x, y, w, h], width, height, background) {
+    const canvas = makeCanvas(width, height);
+    const context = canvas.getContext('2d');
+    if (!context) throw new FormatError('memory');
+    if (background) {
+      context.fillStyle = background;
+      context.fillRect(0, 0, width, height);
+    }
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(source, x, y, w, h, 0, 0, width, height);
+    return canvas;
+  }
+
+  /** Reduz pela metade até chegar perto do tamanho final: de uma vez só, detalhes finos ficam serrilhados. */
+  function render(bitmap, plan, background) {
+    let source = bitmap;
+    let area = [plan.x, plan.y, plan.cropWidth, plan.cropHeight];
+    while (area[2] / 2 > plan.width && area[3] / 2 > plan.height) {
+      const [width, height] = [Math.ceil(area[2] / 2), Math.ceil(area[3] / 2)];
+      source = draw(source, area, width, height);
+      area = [0, 0, width, height];
+    }
+    return draw(source, area, plan.width, plan.height, background);
+  }
+
+  /** Abre, recorta, redimensiona e grava uma imagem. Devolve também a miniatura. */
+  async function convert({ file, info }, options, type = outputType(info.type, options.type)) {
+    let bitmap;
+    try {
+      bitmap = await createImageBitmap(file); // já aplica a rotação da câmera
+    } catch {
+      throw new FormatError('unreadable');
+    }
+    try {
+      checkLimits({ bytes: file.size, width: bitmap.width, height: bitmap.height });
+      const plan = planImage(bitmap, options);
+      const canvas = render(bitmap, plan, type === 'image/jpeg' ? '#ffffff' : null);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, options.quality));
+      if (!blob) throw new FormatError('memory');
+      if (blob.type !== type) throw new FormatError('unsupported'); // o navegador trocou o formato
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      // Conferência final: nada sai daqui com dados de câmera ou localização.
+      if (hasMetadata(bytes)) throw new FormatError('metadata');
+      const scale = Math.min(1, THUMBNAIL / Math.max(canvas.width, canvas.height));
+      const thumbnail = draw(canvas, [0, 0, canvas.width, canvas.height], Math.max(1, Math.round(canvas.width * scale)), Math.max(1, Math.round(canvas.height * scale)));
+      return { bytes, type, width: canvas.width, height: canvas.height, thumbnail };
+    } finally {
+      bitmap.close();
+    }
+  }
+
+  function showItem(item, index) {
+    const { file, info, result, error } = item;
+    const element = create('li');
+    const picture = create('div', '', 'picture');
+    if (result) picture.append(result.thumbnail);
+    const text = create('div', '', 'text');
+    text.append(create('strong', file.name));
+    if (info) text.append(create('span', `${messages.before}: ${info.width} × ${info.height} · ${size(file.size)}`, 'muted'));
+    if (result) {
+      const change = Math.round((result.bytes.length / file.size - 1) * 100);
+      const sign = change > 0 ? '+' : '';
+      text.append(create('span', `${messages.after}: ${result.width} × ${result.height} · ${size(result.bytes.length)} (${sign}${change}%) · ${EXTENSIONS[result.type].toUpperCase()}`));
+    } else text.append(create('span', error ? `✕ ${messages[error] ?? messages.unreadable}` : messages.working, error ? 'bad' : 'muted'));
+
+    const buttons = create('div', '', 'buttons');
+    const add = (action, symbol, label, disabled = false) => {
+      const button = create('button', symbol);
+      Object.assign(button, { type: 'button', title: label, disabled });
+      button.dataset.action = action;
+      button.setAttribute('aria-label', `${label}: ${file.name}`);
+      buttons.append(button);
+    };
+    add('download', messages.download, messages.download, !result);
+    add('up', '↑', messages.up, index === 0);
+    add('down', '↓', messages.down, index === items.length - 1);
+    add('remove', '✕', messages.remove);
+    element.append(picture, text, buttons);
+    item.element = element;
+    return element;
+  }
+
+  function show() {
+    list.replaceChildren(...items.map(showItem));
+    $('actions').hidden = !items.length;
+    const busy = items.some(({ info, result, error }) => info && !result && !error);
+    for (const id of ['all', 'pdf']) $(id).disabled = busy || !items.some(({ result }) => result);
+  }
+
+  function say(message = '', bad = false) {
+    $('status').textContent = message;
+    $('status').dataset.level = bad ? 'bad' : '';
+  }
+
+  /** Processa uma imagem por vez, para não esgotar a memória. */
+  async function process() {
+    const current = ++round;
+    const options = readOptions();
+    $('value-row').hidden = options.resize === 'none';
+    $('focus-row').hidden = options.ratio === 'original';
+    for (const item of items) if (item.info) Object.assign(item, { result: null, error: null });
+    show();
+    for (const item of [...items]) {
+      if (!item.info) continue;
+      try {
+        const result = await convert(item, options);
+        if (current !== round) return;
+        item.result = result;
+      } catch (error) {
+        if (current !== round) return;
+        item.error = error.code ?? 'memory';
+      }
+      show();
+    }
+  }
+
+  async function addFiles(files) {
+    say();
+    const room = MAX_FILES - items.length;
+    if (files.length > room) say(fill(messages.tooMany, { max: MAX_FILES }), true);
+    const added = [...files].slice(0, Math.max(0, room)).map((file) => ({ file, info: null, result: null, error: null }));
+    items.push(...added);
+    round++;
+    show();
+    for (const item of added) {
+      try {
+        checkLimits({ bytes: item.file.size });
+        const info = inspectImage(new Uint8Array(await item.file.slice(0, HEADER_BYTES).arrayBuffer()));
+        checkLimits({ bytes: item.file.size, ...info });
+        item.info = info;
+      } catch (error) {
+        item.error = error.code ?? 'unreadable';
+      }
+    }
+    // A pessoa pode ter limpado a lista durante a leitura.
+    if (added.some((item) => items.includes(item))) process();
+  }
+
+  function download(bytes, name) {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+  }
+
+  function clear() {
+    round++;
+    items = [];
+    picker.value = '';
+    say();
+    show();
+  }
+
+  $('choose').addEventListener('click', () => picker.click());
+  picker.addEventListener('change', () => {
+    const files = [...picker.files];
+    picker.value = '';
+    addFiles(files);
+  });
+  const drop = $('drop');
+  addEventListener('dragover', (event) => {
+    if (!event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault(); // sem isso, soltar o arquivo faria o navegador sair da página para abri-lo
+    drop.classList.add('over');
+  });
+  addEventListener('dragleave', (event) => {
+    if (!event.relatedTarget) drop.classList.remove('over');
+  });
+  addEventListener('drop', (event) => {
+    if (!event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();
+    drop.classList.remove('over');
+    addFiles(event.dataTransfer.files);
+  });
+  addEventListener('paste', (event) => {
+    const files = [...event.clipboardData.files].filter((file) => file.type.startsWith('image/'));
+    if (!files.length) return;
+    event.preventDefault();
+    addFiles(files);
+  });
+
+  $('resize').addEventListener('change', () => {
+    $('value').value = $('resize').value === 'percent' ? 50 : 1280;
+  });
+  for (const id of ['resize', 'value', 'ratio', 'focus', 'type', 'quality']) {
+    $(id).addEventListener($(id).nodeName === 'SELECT' ? 'change' : 'input', () => {
+      clearTimeout(timer);
+      timer = setTimeout(process, 250);
+    });
+  }
+
+  list.addEventListener('click', ({ target }) => {
+    const button = target.closest('[data-action]');
+    if (!button) return;
+    const index = items.findIndex(({ element }) => element === button.closest('li'));
+    const item = items[index];
+    const { action } = button.dataset;
+    if (action === 'download') {
+      download(item.result.bytes, safeName(item.file.name, EXTENSIONS[item.result.type]));
+      return;
+    }
+    items.splice(index, 1);
+    if (action !== 'remove') items.splice(index + (action === 'up' ? -1 : 1), 0, item);
+    show();
+    if (action === 'remove') $('choose').focus();
+    else [...item.element.querySelectorAll(`[data-action="${action}"], [data-action="up"], [data-action="down"]`)].find((other) => !other.disabled)?.focus();
+  });
+
+  $('all').addEventListener('click', () => {
+    const done = items.filter(({ result }) => result);
+    const used = new Set();
+    const files = done.map(({ file, result }) => ({ name: safeName(file.name, EXTENSIONS[result.type], used), bytes: result.bytes }));
+    if (files.length === 1) download(files[0].bytes, files[0].name);
+    else download(makeZip(files), 'images.zip');
+  });
+
+  $('pdf').addEventListener('click', async () => {
+    const current = round;
+    const options = readOptions();
+    const pages = [];
+    $('pdf').disabled = true;
+    say(messages.makingPdf);
+    try {
+      for (const item of items.filter(({ result }) => result)) {
+        pages.push(item.result.type === 'image/jpeg' ? item.result : await convert(item, options, 'image/jpeg'));
+        if (current !== round) return say();
+      }
+      download(makePdf(pages, { page: $('page').value }), 'images.pdf');
+      say();
+    } catch (error) {
+      say(`✕ ${messages[error.code] ?? messages.memory}`, true);
+    } finally {
+      $('pdf').disabled = false;
+    }
+  });
+
+  $('clear').addEventListener('click', () => {
+    clear();
+    $('choose').focus();
+  });
+  // Sem isso, o navegador poderia manter as imagens em cache ao sair da página e voltar.
+  addEventListener('pagehide', clear);
+  clear();
+</script>
+
+<style is:global>
+  #image { margin-top: 2rem; }
+  #image-drop { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; padding: 1.5rem; border: 2px dashed var(--faint); border-radius: 8px; }
+  #image-drop.over { border-color: var(--accent); background: var(--surface); }
+  #image ol { list-style: none; margin: 0 0 1.25rem; padding: 0; }
+  #image li { display: grid; grid-template-columns: 9rem 1fr auto; align-items: center; gap: 0.75rem 1rem; padding: 0.75rem 0; border-top: 1px solid var(--faint); }
+  #image .picture { display: grid; place-items: center; min-height: 4rem; }
+  #image canvas { max-width: 100%; border-radius: 4px; background: repeating-conic-gradient(var(--faint) 0 25%, var(--surface) 0 50%) 0 / 16px 16px; }
+  #image .text strong { display: block; font-weight: 600; overflow-wrap: anywhere; }
+  #image .text span { display: block; font-size: 0.92rem; }
+  #image .bad { color: light-dark(#b42318, #ff8f85); }
+  #image .buttons { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+  #image .buttons button { min-width: 2.2rem; height: 2.2rem; padding: 0 0.6rem; line-height: 1; font-size: 0.92rem; }
+  #image button:disabled { opacity: 0.4; cursor: default; }
+  #image .page { display: inline-flex; align-items: center; gap: 0.5rem; }
+  #image .page span { color: var(--muted); font-size: 0.92rem; }
+  #image .page select { width: auto; }
+  @media (max-width: 700px) {
+    #image li { grid-template-columns: 5rem 1fr; }
+    #image .buttons { grid-column: 1 / -1; }
+  }
+</style>
